@@ -1,0 +1,30 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 89b0290f45320544181b413bbe2680cf, type: 3}
+  m_Name: Defence Drone Bay
+  m_EditorClassIdentifier: 
+  itemID: c7a650db-0f94-43ed-91e6-498f192176f7
+  displayName: Defence Drone Bay
+  description: Three drones that guard the ship and shoot down incoming rockets.
+  icon: {fileID: 0}
+  price: 3200
+  slot: 4
+  stats:
+    crewSeats: 0
+    range: 0
+    hull: 0
+    power: 0
+    firepower: 0
+    cargoPay: 0
+    cargoTime: 0
+  ability: 0
+  weapon: 7

@@ -411,6 +411,8 @@ namespace Rambler.EditorTools
             Part("Laser Battery", "Beam turrets: instant hits nothing can dodge, no ammo, but shields stop them.", ShipSlot.Weapons, 2400, weapon: ShipWeapon.Laser);
             Part("Rail Gun", "A long charge, one heavy slug that punches through a shield layer. Misses fast ships.", ShipSlot.Weapons, 4200, weapon: ShipWeapon.RailGun);
             Part("EMP Projector", "Knocks a system offline and drains the shields. No hull damage.", ShipSlot.Weapons, 3000, weapon: ShipWeapon.Emp);
+            Part("Attack Drone Bay", "Three drones that circle the enemy, chipping at it and keeping its shields down.", ShipSlot.Weapons, 3600, weapon: ShipWeapon.AttackDrone);
+            Part("Defence Drone Bay", "Three drones that guard the ship and shoot down incoming rockets.", ShipSlot.Weapons, 3200, weapon: ShipWeapon.DefenceDrone);
 
             Business("Dockside Bar", "A noisy bar by the landing pads. Steady takings from pilots and dockers.", 3000, 40, 60, 8f, 1000);
             Business("Repair Shop", "Patches up other people's ships for a fee.", 5000, 70, 90, 8f, 1800);

@@ -5,7 +5,7 @@ using Random = UnityEngine.Random;
 
 namespace Rambler.Crew.Battle
 {
-    public enum WeaponKind { Missile, Rocket, Laser, RailGun, Emp }
+    public enum WeaponKind { Missile, Rocket, Laser, RailGun, Emp, AttackDrone, DefenceDrone }
     //What a weapon does to shields: stopped by a layer, goes through, breaks a layer and still hits, or drains them all
     public enum ShieldEffect { Blocked, Pierces, Breaks, Drains }
 
@@ -75,20 +75,29 @@ namespace Rambler.Crew.Battle
             public ShieldEffect shields;
             public int damage;
             public EnemyTarget target;
+            //Shot down on the way in by a defence drone: nothing happens when it arrives
+            public bool downed;
+            //A drone's chip shot: a miss isn't worth a line in the log
+            public bool quiet;
         }
 
         [Header("Weapons (tactical map)")]
         [Tooltip("Every weapon's numbers; a ship's loadout (built-in weapons and weapon parts) picks from these.")]
-        [SerializeField] Launcher[] weaponCatalogue =
+        [SerializeField] Launcher[] weaponCatalogue = DefaultCatalogue();
+
+        //Rounds on a drone bay are drones; a launched drone works for a while on its own (ShipBattleDrones)
+        static Launcher[] DefaultCatalogue() => new[]
         {
             new Launcher { kind = WeaponKind.Missile, name = "Missiles", rounds = 8, salvo = 1, reloadSeconds = 10f, damage = 45, accuracy = 0.85f, speedPenalty = 0.25f, shields = ShieldEffect.Pierces },
             new Launcher { kind = WeaponKind.Rocket, name = "Rockets", rounds = 24, salvo = 3, reloadSeconds = 6f, damage = 14, accuracy = 0.72f, speedPenalty = 0.4f, shields = ShieldEffect.Blocked },
             new Launcher { kind = WeaponKind.Laser, name = "Laser", rounds = 0, salvo = 2, reloadSeconds = 5f, damage = 12, accuracy = 0.8f, speedPenalty = 0.1f, minSkill = 2, shields = ShieldEffect.Blocked, instant = true },
             new Launcher { kind = WeaponKind.RailGun, name = "Rail gun", rounds = 6, salvo = 1, reloadSeconds = 15f, damage = 60, accuracy = 0.9f, speedPenalty = 0.7f, minSkill = 5, shields = ShieldEffect.Breaks, instant = true, longRange = true },
             new Launcher { kind = WeaponKind.Emp, name = "EMP", rounds = 4, salvo = 1, reloadSeconds = 12f, damage = 0, accuracy = 0.8f, speedPenalty = 0.3f, minSkill = 4, shields = ShieldEffect.Drains, instant = true },
+            new Launcher { kind = WeaponKind.AttackDrone, name = "Attack drone", rounds = 3, salvo = 1, reloadSeconds = 8f, damage = 6, accuracy = 0.75f, speedPenalty = 0.3f, minSkill = 6, shields = ShieldEffect.Blocked, longRange = true },
+            new Launcher { kind = WeaponKind.DefenceDrone, name = "Defence drone", rounds = 3, salvo = 1, reloadSeconds = 8f, damage = 0, accuracy = 0.6f, speedPenalty = 0f, minSkill = 6, shields = ShieldEffect.Blocked, longRange = true },
         };
         [Tooltip("The loadout when the battle runs without a Company ship (testing from the scene).")]
-        [SerializeField] ShipWeapon[] fallbackWeapons = { ShipWeapon.Missiles, ShipWeapon.Rockets, ShipWeapon.Laser, ShipWeapon.RailGun, ShipWeapon.Emp };
+        [SerializeField] ShipWeapon[] fallbackWeapons = { ShipWeapon.Missiles, ShipWeapon.Rockets, ShipWeapon.Laser, ShipWeapon.AttackDrone, ShipWeapon.DefenceDrone };
         [Tooltip("Seconds an EMP knocks the targeted system out.")]
         [SerializeField] float empKnockout = 12f;
         [SerializeField] float scanSeconds = 6f;
@@ -150,7 +159,7 @@ namespace Rambler.Crew.Battle
             foreach (var w in loadout)
             {
                 var src = CatalogueEntry(w);
-                if (src == null) continue; //Drones come later
+                if (src == null) continue;
                 var l = src.Copy();
                 l.left = l.rounds; l.charge = 0.5f;
                 launchers.Add(l);
@@ -217,7 +226,8 @@ namespace Rambler.Crew.Battle
             if (State != BattleState.Fighting) return "battle over";
             if (!IsManned(Station.Weapons) || Effect(Station.Weapons) <= 0f) return IsDamaged(Station.Weapons) ? "weapons damaged" : "no power";
             if (GunnerSkill < l.minSkill) return "needs Weapons skill " + l.minSkill;
-            if (!l.HasAmmo) return "no rounds";
+            if (IsDrone(l) && DroneOut(l)) return "drone out " + Mathf.CeilToInt(DroneLeft(l)) + "s";
+            if (!l.HasAmmo) return IsDrone(l) ? "no drones left" : "no rounds";
             if (Range > RangeOf(l)) return "out of range";
             if (!l.Charged) return "reloading " + Mathf.CeilToInt((1f - l.charge) * l.reloadSeconds / Mathf.Max(0.1f, Effect(Station.Weapons))) + "s";
             return null;
@@ -228,6 +238,7 @@ namespace Rambler.Crew.Battle
             if (l == null || NotReady(l) != null) return false;
             if (!Scanned) target = EnemyTarget.Hull;
             l.charge = 0f;
+            if (IsDrone(l)) { l.left--; LaunchDrone(l, target); return true; }
             int count = l.Unlimited ? l.salvo : Mathf.Min(l.salvo, l.left);
             if (!l.Unlimited) l.left -= count;
             float chance = Chance(l, target);
@@ -268,6 +279,8 @@ namespace Rambler.Crew.Battle
         {
             float c = Chance(l, target);
             int layers = EnemyShieldLayers;
+            if (l.kind == WeaponKind.AttackDrone) return 40f * c;
+            if (l.kind == WeaponKind.DefenceDrone) return EnemyWeaponsDown ? 0f : 30f;
             if (l.kind == WeaponKind.Emp) return (layers > 0 ? 30f : 0f) + (target != EnemyTarget.Hull ? 15f : 0f) * c;
             int through = l.shields == ShieldEffect.Blocked ? Mathf.Max(0, l.salvo - layers) : l.salvo;
             float v = c * l.damage * through + (l.shields == ShieldEffect.Blocked || l.shields == ShieldEffect.Breaks ? Mathf.Min(layers, l.salvo) * 6f : 0f);
@@ -286,9 +299,13 @@ namespace Rambler.Crew.Battle
                 case ShipWeapon.Laser: kind = WeaponKind.Laser; break;
                 case ShipWeapon.RailGun: kind = WeaponKind.RailGun; break;
                 case ShipWeapon.Emp: kind = WeaponKind.Emp; break;
+                case ShipWeapon.AttackDrone: kind = WeaponKind.AttackDrone; break;
+                case ShipWeapon.DefenceDrone: kind = WeaponKind.DefenceDrone; break;
                 default: return null;
             }
             foreach (var l in weaponCatalogue) if (l != null && l.kind == kind) return l;
+            //A weapon added after the scene was saved: its numbers from the code
+            foreach (var l in DefaultCatalogue()) if (l.kind == kind) return l;
             return null;
         }
 
@@ -341,7 +358,7 @@ namespace Rambler.Crew.Battle
 
         void Resolve(Shot shot)
         {
-            if (State != BattleState.Fighting) return;
+            if (State != BattleState.Fighting || shot.downed) return;
             if (shot.incoming)
             {
                 if (DodgedByEvade(shot)) Log("<color=#59CC73>Dodged!</color> The hard burn slipped a shot that had us.");
@@ -355,7 +372,7 @@ namespace Rambler.Crew.Battle
                 if (shot.kind == WeaponKind.Emp) EmpEnemy(shot.target);
                 else ApplyEnemyDamage(shot.target, shot.damage);
             }
-            else Log("Missed the " + enemyName + ".");
+            else if (!shot.quiet) Log("Missed the " + enemyName + ".");
         }
 
         //An enemy shot: flies on the map when there is one. Whether it hits is our evasion (speed) at launch.

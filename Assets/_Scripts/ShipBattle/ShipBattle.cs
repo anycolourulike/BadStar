@@ -188,6 +188,7 @@ namespace Rambler.Crew.Battle
 
             //Weapons, scanning and the tactical map (ShipBattleWeapons)
             WeaponsUpdate(dt);
+            DronesUpdate(dt);
             ShieldsUpdate(dt);
             if (State != BattleState.Fighting) return;
 

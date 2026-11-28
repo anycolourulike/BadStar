@@ -406,8 +406,12 @@ namespace Rambler.Crew.Battle
                 int pct = Mathf.RoundToInt(b.Chance(l, aimed.system) * 100f);
                 string shield = ShieldNote(l, b.EnemyShieldLayers);
                 string what = l.kind == WeaponKind.Emp ? "     no damage: drains shields" + (aimed.system != EnemyTarget.Hull ? ", knocks out " + aimed.name.ToLowerInvariant() : "") : "";
+                string odds = pct + "% to hit" + (l.salvo > 1 ? " each" : "");
+                if (l.kind == WeaponKind.AttackDrone) odds = "circles them " + Mathf.RoundToInt(b.AttackDroneSeconds) + "s, " + pct + "% a shot";
+                if (l.kind == WeaponKind.DefenceDrone) { odds = "guards us " + Mathf.RoundToInt(b.DefenceDroneSeconds) + "s, " + Mathf.RoundToInt(b.DefenceChance(l) * 100f) + "% a rocket"; shield = ""; }
+                if (l.kind == WeaponKind.AttackDrone && b.EnemyShieldLayers > 0) shield = "   <color=#F29E33>shots stopped by shields: keeps them down</color>";
                 Set(i < optionLabels.Length ? optionLabels[i] : null,
-                    "<b>" + l.name.ToUpperInvariant() + "</b>" + (l.salvo > 1 ? "  ×" + l.salvo : "") + "     " + pct + "% to hit" + (l.salvo > 1 ? " each" : "") +
+                    "<b>" + l.name.ToUpperInvariant() + "</b>" + (l.salvo > 1 ? "  ×" + l.salvo : "") + "     " + odds +
                     "     " + (l.Unlimited ? "no ammo needed" : l.left + " left") + what +
                     "\n<size=80%>" + (why == null ? "<color=#59CC73>READY: tap to fire</color>" : why) + shield + "</size>");
                 optionButtons[i].interactable = why == null;
@@ -435,7 +439,8 @@ namespace Rambler.Crew.Battle
             //Back to the map to watch it fly
             if (optionsPanel != null) optionsPanel.SetActive(false);
             CloseTarget();
-            Hint("Shot away. Tap the enemy's light to fire again.");
+            var kind = b.Launchers[index].kind;
+            Hint(kind == WeaponKind.AttackDrone || kind == WeaponKind.DefenceDrone ? "Drone launched. Tap the enemy's light to fire again." : "Shot away. Tap the enemy's light to fire again.");
             Refresh();
         }
 

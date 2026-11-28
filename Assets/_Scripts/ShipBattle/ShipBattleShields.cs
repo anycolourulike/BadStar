@@ -101,7 +101,7 @@ namespace Rambler.Crew.Battle
                 Log("The rail slug punches through a shield layer" + (EnemyShieldLayers > 0 ? "." : ": their shields are down!"));
                 return false;
             }
-            Log("The " + enemyName + "'s shields stopped " + (shot.kind == WeaponKind.Laser ? "a laser shot" : "a rocket") + (EnemyShieldLayers > 0 ? "." : ": their shields are down!"));
+            Log("The " + enemyName + "'s shields stopped " + (shot.kind == WeaponKind.Laser ? "a laser shot" : shot.kind == WeaponKind.AttackDrone ? "a drone shot" : "a rocket") + (EnemyShieldLayers > 0 ? "." : ": their shields are down!"));
             return true;
         }
 
