@@ -12,8 +12,12 @@ namespace Rambler.Crew
         [SerializeField] ShipStats stats;
         [Tooltip("A support ability the squad can call in from the map while this ship is active.")]
         [SerializeField] SupportAbility ability = SupportAbility.None;
+        [Tooltip("A ship battle weapon: the part goes on a free weapon mount instead of taking its slot.")]
+        [SerializeField] ShipWeapon weapon = ShipWeapon.None;
 
         public ShipSlot Slot => slot;
+        public ShipWeapon Weapon => weapon;
+        public bool IsWeapon => weapon != ShipWeapon.None;
         public ShipStats Stats => stats;
         public SupportAbility Ability => ability;
 
@@ -21,6 +25,7 @@ namespace Rambler.Crew
         {
             string s = stats.Describe();
             if (ability != SupportAbility.None) s = (s.Length > 0 ? s + "  " : "") + ability + " ability";
+            if (IsWeapon) s = (s.Length > 0 ? s + "  " : "") + "weapon mount";
             return s;
         }
     }

@@ -122,6 +122,7 @@ namespace Rambler.Crew
             if (s == null || !ships.Contains(s)) reason = "No ship";
             else if (p == null || !spareParts.Contains(p.ItemID)) reason = "Not in spare parts";
             else if (s.OnCargoRun) reason = s.DisplayName + " is on a cargo run";
+            else if (p.IsWeapon && s.FreeMounts <= 0) reason = "No free weapon mount";
             return reason == null;
         }
 
@@ -130,7 +131,7 @@ namespace Rambler.Crew
         {
             if (!CanFitPart(s, p, out _)) return false;
             spareParts.Remove(p.ItemID);
-            var old = s.PartIn(p.Slot);
+            var old = p.IsWeapon ? null : s.PartIn(p.Slot); //Weapons take a free mount; other parts swap
             if (old != null) { s.partIds.Remove(old.ItemID); spareParts.Add(old.ItemID); }
             s.partIds.Add(p.ItemID);
             s.damage = Mathf.Min(s.damage, s.MaxHull - 1);
@@ -138,10 +139,13 @@ namespace Rambler.Crew
             return true;
         }
 
+        //Takes the part out of a slot back to the spare parts. The Weapons slot gives up its part first, then the
+        //last weapon fitted to a mount.
         public bool RemovePart(ShipRecord s, ShipSlot slot)
         {
             if (s == null || !ships.Contains(s) || s.OnCargoRun) return false;
             var p = s.PartIn(slot);
+            if (p == null && slot == ShipSlot.Weapons) { var w = s.WeaponParts; if (w.Count > 0) p = w[w.Count - 1]; }
             if (p == null) return false;
             s.partIds.Remove(p.ItemID);
             spareParts.Add(p.ItemID);

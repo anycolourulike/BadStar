@@ -13,6 +13,11 @@ namespace Rambler.Crew
         [Tooltip("Extra rotation that stands the model upright, for prefabs exported Z-up without the importer's 90° X.")]
         [SerializeField] Vector3 modelRotation = Vector3.zero;
         [SerializeField] ShipStats baseStats = new ShipStats { crewSeats = 2, range = 1, hull = 400, power = 5, firepower = 40 };
+        [Header("Ship battles")]
+        [Tooltip("Weapon mounts: built-in weapons take some, weapon parts fitted at the Shipyard take the rest.")]
+        [Min(0)] [SerializeField] int weaponMounts = 2;
+        [Tooltip("Weapons the ship comes with (each takes a mount).")]
+        [SerializeField] ShipWeapon[] builtInWeapons = { ShipWeapon.Missiles, ShipWeapon.Rockets };
         [Header("Cargo runs")]
         [Tooltip("Credits a cargo run pays before part bonuses.")]
         [Min(0)] [SerializeField] int cargoRunPay = 300;
@@ -26,6 +31,8 @@ namespace Rambler.Crew
         public GameObject Prefab => prefab;
         public Quaternion ModelRotation => Quaternion.Euler(modelRotation);
         public ShipStats BaseStats => baseStats;
+        public int WeaponMounts => weaponMounts;
+        public ShipWeapon[] BuiltInWeapons => builtInWeapons ?? new ShipWeapon[0];
         public int CargoRunPay => cargoRunPay;
         public float CargoRunMinutes => cargoRunMinutes;
         public float CargoRunWear => cargoRunWear;

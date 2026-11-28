@@ -23,14 +23,48 @@ namespace Rambler.Crew
         public ShipDefinition Definition => CatalogAsset.GetFromID<ShipDefinition>(definitionId);
         public string DisplayName => Definition != null ? Definition.DisplayName : "Unknown ship";
 
+        //The part taking a slot (weapon parts sit on mounts, not slots)
         public ShipPartDefinition PartIn(ShipSlot slot)
         {
             foreach (var id in partIds)
             {
                 var p = CatalogAsset.GetFromID<ShipPartDefinition>(id);
-                if (p != null && p.Slot == slot) return p;
+                if (p != null && p.Slot == slot && !p.IsWeapon) return p;
             }
             return null;
+        }
+
+        // ---------- Weapons ----------
+
+        public int WeaponMounts => Definition != null ? Mathf.Max(Definition.WeaponMounts, Definition.BuiltInWeapons.Length) : 0;
+
+        //Weapon parts on the mounts, in the order they were fitted
+        public List<ShipPartDefinition> WeaponParts
+        {
+            get
+            {
+                var list = new List<ShipPartDefinition>();
+                foreach (var id in partIds)
+                {
+                    var p = CatalogAsset.GetFromID<ShipPartDefinition>(id);
+                    if (p != null && p.IsWeapon) list.Add(p);
+                }
+                return list;
+            }
+        }
+
+        public int FreeMounts => WeaponMounts - (Definition != null ? Definition.BuiltInWeapons.Length : 0) - WeaponParts.Count;
+
+        //Everything the ship fights with: built in first, then the fitted weapon parts
+        public List<ShipWeapon> Weapons
+        {
+            get
+            {
+                var list = new List<ShipWeapon>();
+                if (Definition != null) foreach (var w in Definition.BuiltInWeapons) if (w != ShipWeapon.None) list.Add(w);
+                foreach (var p in WeaponParts) list.Add(p.Weapon);
+                return list;
+            }
         }
 
         //Base numbers plus every fitted part

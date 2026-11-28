@@ -297,17 +297,18 @@ namespace Rambler.EditorTools
             Set(so, "headerText", title);
             Set(so, "closeButton", CloseButton(header));
 
-            //Launchers, bottom left
-            var texts = new TextMeshProUGUI[2]; var bars = new Image[2];
-            for (int i = 0; i < 2; i++)
+            //Weapons, bottom left: one compact row each (up to five), first at the top
+            const int rows = 5;
+            var texts = new TextMeshProUGUI[rows]; var bars = new Image[rows];
+            for (int i = 0; i < rows; i++)
             {
                 var panel = Img("Launcher" + i, window, new Color(0.04f, 0.05f, 0.07f, 0.85f));
-                BottomLeft(panel, new Vector2(20, 20 + (1 - i) * 96), new Vector2(680, 86));
+                BottomLeft(panel, new Vector2(20, 20 + (rows - 1 - i) * 70), new Vector2(680, 64));
                 panel.raycastTarget = false;
-                texts[i] = Txt("Text", panel.rectTransform, "", 28, TextAlignmentOptions.MidlineLeft);
-                TopLeft(texts[i], new Vector2(18, -4), new Vector2(650, 48)); texts[i].raycastTarget = false;
-                texts[i].enableAutoSizing = true; texts[i].fontSizeMax = 28; texts[i].fontSizeMin = 20;
-                bars[i] = Bar(panel.rectTransform, new Vector2(18, -56), new Vector2(644, 16), Orange);
+                texts[i] = Txt("Text", panel.rectTransform, "", 26, TextAlignmentOptions.MidlineLeft);
+                TopLeft(texts[i], new Vector2(18, -2), new Vector2(650, 40)); texts[i].raycastTarget = false;
+                texts[i].enableAutoSizing = true; texts[i].fontSizeMax = 26; texts[i].fontSizeMin = 18;
+                bars[i] = Bar(panel.rectTransform, new Vector2(18, -44), new Vector2(644, 12), Orange);
             }
             SetArray(so, "launcherTexts", texts);
             SetArray(so, "launcherBars", bars);
@@ -359,16 +360,16 @@ namespace Rambler.EditorTools
 
             //Projectile options, over the picture
             var opts = Img("Options", target, new Color(0.06f, 0.07f, 0.1f, 0.97f)).rectTransform;
-            Place(opts, new Vector2(0.5f, 0.5f), new Vector2(-300, 0), new Vector2(960, 540));
+            Place(opts, new Vector2(0.5f, 0.5f), new Vector2(-300, 0), new Vector2(960, 780));
             opts.gameObject.AddComponent<Outline>().effectColor = new Color(1f, 0.6f, 0.2f, 0.8f);
             Set(so, "optionsPanel", opts.gameObject);
             var ot = Txt("Title", opts, "Target", 38, TextAlignmentOptions.MidlineLeft);
             TopLeft(ot, new Vector2(30, -14), new Vector2(900, 64)); ot.fontStyle = FontStyles.Bold;
             Set(so, "optionsTitle", ot);
-            var ob = new Button[3]; var ol = new TextMeshProUGUI[3];
-            for (int i = 0; i < 3; i++)
+            var ob = new Button[5]; var ol = new TextMeshProUGUI[5];
+            for (int i = 0; i < 5; i++)
             {
-                ob[i] = Btn("Option" + i, opts, Hex("6B2A1FFF"), "", 30, new Vector2(30, -92 - i * 124), new Vector2(900, 112), out ol[i]);
+                ob[i] = Btn("Option" + i, opts, Hex("6B2A1FFF"), "", 30, new Vector2(30, -92 - i * 116), new Vector2(900, 106), out ol[i]);
                 ol[i].alignment = TextAlignmentOptions.MidlineLeft;
                 ol[i].rectTransform.offsetMin = new Vector2(24, 0);
                 ol[i].enableAutoSizing = true; ol[i].fontSizeMax = 30; ol[i].fontSizeMin = 20;

@@ -205,6 +205,7 @@ namespace Rambler.Crew.UI
                 "Range   " + st.range + Bonus(st.range - b.range) + "\n" +
                 "Hull   " + sel.Hull + " / " + sel.MaxHull + "\n" +
                 "Power   " + st.power + Bonus(st.power - b.power) + "   ·   Firepower   " + st.firepower + Bonus(st.firepower - b.firepower) + "\n" +
+                "Weapons   " + WeaponList(sel) + "\n" +
                 "Cargo run   " + Money(sel.CargoRunPay) + " in " + Duration(sel.CargoRunTime) +
                 (abilities.Count > 0 ? "\nAbilities   " + string.Join(", ", abilities) : ""));
 
@@ -214,7 +215,18 @@ namespace Rambler.Crew.UI
                 var slot = Slots[i];
                 var fitted = sel.PartIn(slot);
                 var ship = sel;
-                DrawSlot(i, slot, fitted, docked, () => { if (company.RemovePart(ship, slot)) Say(fitted.DisplayName + " back to the spare parts."); });
+                //The Weapons slot also shows the weapon parts on its mounts; tapping takes the last one off
+                var weapons = slot == ShipSlot.Weapons ? sel.WeaponParts : null;
+                var removable = fitted != null ? fitted : weapons != null && weapons.Count > 0 ? weapons[weapons.Count - 1] : null;
+                string text = null;
+                if (weapons != null && weapons.Count > 0)
+                {
+                    var names = new List<string>();
+                    if (fitted != null) names.Add(fitted.DisplayName);
+                    foreach (var w in weapons) names.Add(w.DisplayName);
+                    text = string.Join(" + ", names);
+                }
+                DrawSlot(i, slot, removable, docked, () => { if (company.RemovePart(ship, slot)) Say(removable.DisplayName + " back to the spare parts."); }, text);
             }
 
             CrewUIItem.SetText(statusText, sel.CargoDone ? "Back from the cargo run with " + Money(sel.cargoPay) + "."
@@ -285,8 +297,9 @@ namespace Rambler.Crew.UI
                 CrewUIItem.SetText(row.title, p.DisplayName);
                 CrewUIItem.SetText(row.side, "x" + company.SpareCount(p));
                 bool ok = company.CanFitPart(ship, p, out string reason);
-                var current = ship.PartIn(p.Slot);
-                CrewUIItem.SetText(row.body, p.Slot + "   " + p.Describe() + (current != null ? "   ·   swaps " + current.DisplayName : "") + (!ok ? "   ·   " + reason : ""));
+                var current = p.IsWeapon ? null : ship.PartIn(p.Slot);
+                string where = p.IsWeapon ? "Weapon mount (" + Mathf.Max(0, ship.FreeMounts) + " free)" : p.Slot.ToString();
+                CrewUIItem.SetText(row.body, where + "   " + p.Describe() + (current != null ? "   ·   swaps " + current.DisplayName : "") + (!ok ? "   ·   " + reason : ""));
                 CrewUIItem.SetButton(row.action, row.actionLabel, "Fit", true, ok, () =>
                 {
                     if (company.FitPart(ship, p)) Say(p.DisplayName + " fitted to the " + ship.DisplayName + ".");
@@ -325,11 +338,11 @@ namespace Rambler.Crew.UI
             if (sparesRoot != null && tall) sparesRoot.SetActive(false);
         }
 
-        void DrawSlot(int index, ShipSlot slot, ShipPartDefinition fitted, bool canEdit, UnityEngine.Events.UnityAction remove)
+        void DrawSlot(int index, ShipSlot slot, ShipPartDefinition fitted, bool canEdit, UnityEngine.Events.UnityAction remove, string text = null)
         {
             var b = slotsItem.slots[index];
             var label = index < slotsItem.slotLabels.Length ? slotsItem.slotLabels[index] : null;
-            CrewUIItem.SetButton(b, label, fitted != null ? fitted.DisplayName : slot.ToString(), true, canEdit && fitted != null, fitted != null ? remove : null);
+            CrewUIItem.SetButton(b, label, text ?? (fitted != null ? fitted.DisplayName : slot.ToString()), true, canEdit && fitted != null, fitted != null ? remove : null);
             if (b != null && b.targetGraphic != null) b.targetGraphic.color = fitted != null ? slotFilled : slotEmpty;
             if (label != null) label.color = fitted != null ? Color.white : dimText;
         }
@@ -337,6 +350,27 @@ namespace Rambler.Crew.UI
         static void HideButtons(params Button[] buttons)
         {
             foreach (var b in buttons) if (b != null) b.gameObject.SetActive(false);
+        }
+
+        //"Missiles, Rockets, Laser  (1 mount free)"
+        static string WeaponList(ShipRecord s)
+        {
+            var names = new List<string>();
+            foreach (var w in s.Weapons) names.Add(WeaponName(w));
+            int free = s.FreeMounts;
+            return (names.Count > 0 ? string.Join(", ", names) : "none") + (free > 0 ? "  <color=#F29E33>(" + free + " mount" + (free == 1 ? "" : "s") + " free)</color>" : "");
+        }
+
+        public static string WeaponName(ShipWeapon w)
+        {
+            switch (w)
+            {
+                case ShipWeapon.RailGun: return "Rail gun";
+                case ShipWeapon.Emp: return "EMP";
+                case ShipWeapon.AttackDrone: return "Attack drone";
+                case ShipWeapon.DefenceDrone: return "Defence drone";
+                default: return w.ToString();
+            }
         }
 
         static string Bonus(int extra) => extra > 0 ? "  <color=#F29E33>(+" + extra + ")</color>" : extra < 0 ? "  (" + extra + ")" : "";

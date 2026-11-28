@@ -380,7 +380,7 @@ namespace Rambler.EditorTools
         // Starter content
         // =====================================================================
 
-        //Three ships (Puffin, Fastnet, Shearwater), twelve ship parts (two per slot) and four businesses.
+        //Three ships (Puffin, Fastnet, Shearwater), twelve ship parts (two per slot), three weapon parts and four businesses.
         //Existing assets are left alone.
         [MenuItem("Tools/Company/Create Fleet Content")]
         static void CreateFleetContent()
@@ -407,6 +407,10 @@ namespace Rambler.EditorTools
             Part("Point Defence", "Turrets that shoot down what's shot at you.", ShipSlot.Weapons, 1600, hull: 100);
             Part("Scanner Suite", "Sweeps an area and shows who's there.", ShipSlot.Utility, 1800, ability: SupportAbility.Scan);
             Part("Supply Drone Rack", "Drops ammo and med kits to the squad.", ShipSlot.Utility, 2200, ability: SupportAbility.Resupply);
+            //Ship battle weapons: each goes on a free weapon mount
+            Part("Laser Battery", "Beam turrets: instant hits nothing can dodge, no ammo, but shields stop them.", ShipSlot.Weapons, 2400, weapon: ShipWeapon.Laser);
+            Part("Rail Gun", "A long charge, one heavy slug that punches through a shield layer. Misses fast ships.", ShipSlot.Weapons, 4200, weapon: ShipWeapon.RailGun);
+            Part("EMP Projector", "Knocks a system offline and drains the shields. No hull damage.", ShipSlot.Weapons, 3000, weapon: ShipWeapon.Emp);
 
             Business("Dockside Bar", "A noisy bar by the landing pads. Steady takings from pilots and dockers.", 3000, 40, 60, 8f, 1000);
             Business("Repair Shop", "Patches up other people's ships for a fee.", 5000, 70, 90, 8f, 1800);
@@ -422,8 +426,29 @@ namespace Rambler.EditorTools
             PowerAndFire("Ship Parts/Rocket Pod", "stats", 0, 30);
             PowerAndFire("Ship Parts/Point Defence", "stats", 0, 10);
 
+            //Weapon mounts and built-in weapons (only on ships still at the defaults)
+            Mounts("Ships/Puffin", 1, ShipWeapon.Rockets);
+            Mounts("Ships/Fastnet", 2, ShipWeapon.Rockets);
+            Mounts("Ships/Shearwater", 4, ShipWeapon.Missiles, ShipWeapon.Rockets);
+
             AssetDatabase.SaveAssets();
             Debug.Log("[Company] Fleet content is in " + root + " (Ships, Ship Parts, Businesses).");
+        }
+
+        static void Mounts(string asset, int mounts, params ShipWeapon[] builtIn)
+        {
+            var a = AssetDatabase.LoadAssetAtPath<ShipDefinition>(CompanyEditor.Root + "/" + asset + ".asset");
+            if (a == null) return;
+            var so = new SerializedObject(a);
+            var m = so.FindProperty("weaponMounts");
+            var w = so.FindProperty("builtInWeapons");
+            bool defaults = m.intValue == 2 && w.arraySize == 2 && w.GetArrayElementAtIndex(0).enumValueIndex == (int)ShipWeapon.Missiles && w.GetArrayElementAtIndex(1).enumValueIndex == (int)ShipWeapon.Rockets;
+            if (!defaults) return;
+            m.intValue = mounts;
+            w.arraySize = builtIn.Length;
+            for (int i = 0; i < builtIn.Length; i++) w.GetArrayElementAtIndex(i).enumValueIndex = (int)builtIn[i];
+            so.ApplyModifiedPropertiesWithoutUndo();
+            EditorUtility.SetDirty(a);
         }
 
         static void PowerAndFire(string asset, string field, int power, int firepower)
@@ -462,13 +487,14 @@ namespace Rambler.EditorTools
             EditorUtility.SetDirty(ship);
         }
 
-        static void Part(string name, string description, ShipSlot slot, int price, int seats = 0, int range = 0, int hull = 0, float cargoPay = 0, float cargoTime = 0, SupportAbility ability = SupportAbility.None)
+        static void Part(string name, string description, ShipSlot slot, int price, int seats = 0, int range = 0, int hull = 0, float cargoPay = 0, float cargoTime = 0, SupportAbility ability = SupportAbility.None, ShipWeapon weapon = ShipWeapon.None)
         {
             CompanyEditor.Asset<ShipPartDefinition>(CompanyEditor.Root + "/Ship Parts/" + name + ".asset", so =>
             {
                 CompanyEditor.Common(so, name, description, null, price);
                 so.FindProperty("slot").enumValueIndex = (int)slot;
                 so.FindProperty("ability").enumValueIndex = (int)ability;
+                so.FindProperty("weapon").enumValueIndex = (int)weapon;
                 var s = so.FindProperty("stats");
                 s.FindPropertyRelative("crewSeats").intValue = seats;
                 s.FindPropertyRelative("range").intValue = range;

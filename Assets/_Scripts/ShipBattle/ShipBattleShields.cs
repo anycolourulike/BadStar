@@ -67,7 +67,7 @@ namespace Rambler.Crew.Battle
             if (ShieldCharge < max) ShieldCharge = Mathf.Min(max, ShieldCharge + CrewFactor(Station.Systems) * dt / Mathf.Max(0.5f, shieldRechargeSeconds));
             else if (ShieldCharge > max) ShieldCharge = max;
 
-            if (enemyShieldDown > 0f && (enemyShieldDown -= dt) <= 0f) { EnemyShields = enemySystemHealth / 2; Log("The " + enemyName + "'s shields are back online."); }
+            if (enemyShieldDown > 0f && (enemyShieldDown -= dt) <= 0f) { EnemyShields = Mathf.Max(EnemyShields, enemySystemHealth / 2); Log("The " + enemyName + "'s shields are back online."); }
             int emax = EnemyShieldMax;
             if (EnemyShieldCharge < emax) EnemyShieldCharge = Mathf.Min(emax, EnemyShieldCharge + dt / Mathf.Max(0.5f, enemyShieldRechargeSeconds));
             else if (EnemyShieldCharge > emax) EnemyShieldCharge = emax;
@@ -89,14 +89,27 @@ namespace Rambler.Crew.Battle
             return true;
         }
 
-        //One of our shots that would hit: a rocket is stopped by a layer; a missile goes through
+        //One of our shots that would hit: rockets and lasers are stopped by a layer; missiles go through; a rail slug
+        //breaks a layer and still hits; an EMP drains them all (EmpEnemy)
         bool EnemyShieldsStop(Shot shot)
         {
-            if (shot.pierce || EnemyShieldLayers < 1) return false;
+            if (EnemyShieldLayers < 1 || shot.shields == ShieldEffect.Pierces || shot.shields == ShieldEffect.Drains) return false;
             EnemyShieldCharge -= 1f;
             if (HasTacticalMap) space.enemyShip.FlashShield();
-            Log("The " + enemyName + "'s shields stopped a rocket" + (EnemyShieldLayers > 0 ? "." : ": their shields are down!"));
+            if (shot.shields == ShieldEffect.Breaks)
+            {
+                Log("The rail slug punches through a shield layer" + (EnemyShieldLayers > 0 ? "." : ": their shields are down!"));
+                return false;
+            }
+            Log("The " + enemyName + "'s shields stopped " + (shot.kind == WeaponKind.Laser ? "a laser shot" : "a rocket") + (EnemyShieldLayers > 0 ? "." : ": their shields are down!"));
             return true;
+        }
+
+        //An EMP on the generator: down for a while, but not damaged
+        void StunEnemyShields(float seconds)
+        {
+            enemyShieldDown = Mathf.Max(enemyShieldDown, seconds);
+            EnemyShieldCharge = 0f;
         }
 
         //A hit on their Shields room

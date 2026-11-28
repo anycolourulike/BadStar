@@ -93,7 +93,7 @@ namespace Rambler.Crew.Battle
         public int Power { get; private set; }
         public int Firepower => firepower;
         //The most loaded launcher (the old station screen and HUD use it)
-        public float WeaponCharge { get { float c = 0f; foreach (var l in launchers) if (l.left > 0) c = Mathf.Max(c, l.charge); return c; } }
+        public float WeaponCharge { get { float c = 0f; foreach (var l in launchers) if (l.HasAmmo) c = Mathf.Max(c, l.charge); return c; } }
         public float EscapeCharge { get; private set; }
         public bool Escaping { get; private set; }
         public EnemyTarget Target { get; private set; } = EnemyTarget.Hull;
@@ -223,8 +223,8 @@ namespace Rambler.Crew.Battle
             }
 
             //The enemy
-            if (weaponsDown > 0f && (weaponsDown -= dt) <= 0f) { EnemyWeapons = enemySystemHealth / 2; Log("The " + enemyName + "'s weapons are back online."); }
-            if (enginesDown > 0f && (enginesDown -= dt) <= 0f) { EnemyEngines = enemySystemHealth / 2; Log("The " + enemyName + "'s engines are back online."); }
+            if (weaponsDown > 0f && (weaponsDown -= dt) <= 0f) { EnemyWeapons = Mathf.Max(EnemyWeapons, enemySystemHealth / 2); Log("The " + enemyName + "'s weapons are back online."); }
+            if (enginesDown > 0f && (enginesDown -= dt) <= 0f) { EnemyEngines = Mathf.Max(EnemyEngines, enemySystemHealth / 2); Log("The " + enemyName + "'s engines are back online."); }
             if (!EnemyWeaponsDown && (volleyTimer -= dt) <= 0f) { volleyTimer = volleySeconds; StartCoroutine(Volley()); }
             if (!EnemyEnginesDown && (boardingTimer -= dt) <= 0f) { boardingTimer = boardingSeconds; Board(); }
 

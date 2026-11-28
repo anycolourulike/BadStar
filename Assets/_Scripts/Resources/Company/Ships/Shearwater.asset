@@ -28,6 +28,8 @@ MonoBehaviour:
     firepower: 70
     cargoPay: 0
     cargoTime: 0
+  weaponMounts: 4
+  builtInWeapons: 0100000002000000
   cargoRunPay: 500
   cargoRunMinutes: 30
   cargoRunWear: 0.1

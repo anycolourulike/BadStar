@@ -27,9 +27,9 @@ namespace Rambler.Crew.Battle
         [SerializeField] RectTransform markerLayer;
         [Tooltip("A ship's marker over its light: select (tap), title (name), side (range and speed).")]
         [SerializeField] CrewUIItem markerTemplate;
-        [Tooltip("Missiles, Rockets: a line of text and a charge bar each.")]
-        [SerializeField] TextMeshProUGUI[] launcherTexts = new TextMeshProUGUI[2];
-        [SerializeField] Image[] launcherBars = new Image[2];
+        [Tooltip("One per weapon the ship carries (up to five): a line of text and a charge bar each.")]
+        [SerializeField] TextMeshProUGUI[] launcherTexts = new TextMeshProUGUI[5];
+        [SerializeField] Image[] launcherBars = new Image[5];
         [SerializeField] TextMeshProUGUI hintText;
 
         [Header("Target picture")]
@@ -47,8 +47,8 @@ namespace Rambler.Crew.Battle
         [Header("Projectile options")]
         [SerializeField] GameObject optionsPanel;
         [SerializeField] TextMeshProUGUI optionsTitle;
-        [SerializeField] Button[] optionButtons = new Button[3];
-        [SerializeField] TextMeshProUGUI[] optionLabels = new TextMeshProUGUI[3];
+        [SerializeField] Button[] optionButtons = new Button[5];
+        [SerializeField] TextMeshProUGUI[] optionLabels = new TextMeshProUGUI[5];
         [SerializeField] Button optionsCancel;
 
         [Header("Map camera")]
@@ -221,8 +221,8 @@ namespace Rambler.Crew.Battle
                 if (launcherTexts[i] != null) launcherTexts[i].transform.parent.gameObject.SetActive(l != null);
                 if (l == null) continue;
                 string why = b.NotReady(l);
-                Set(launcherTexts[i], "<b>" + l.name.ToUpperInvariant() + "</b>  " + l.left + " / " + l.rounds + "   " + (why == null ? "<color=#59CC73>READY</color>" : why));
-                if (i < launcherBars.Length && launcherBars[i] != null) launcherBars[i].fillAmount = l.left > 0 ? l.charge : 0f;
+                Set(launcherTexts[i], "<b>" + l.name.ToUpperInvariant() + "</b>  " + (l.Unlimited ? "" : l.AmmoText + "   ") + (why == null ? "<color=#59CC73>READY</color>" : why));
+                if (i < launcherBars.Length && launcherBars[i] != null) launcherBars[i].fillAmount = l.HasAmmo ? l.charge : 0f;
             }
             if (targetPanel != null && targetPanel.activeSelf) RefreshTarget();
         }
@@ -404,13 +404,26 @@ namespace Rambler.Crew.Battle
                 if (l == null) continue;
                 string why = b.NotReady(l);
                 int pct = Mathf.RoundToInt(b.Chance(l, aimed.system) * 100f);
-                int layers = b.EnemyShieldLayers;
-                string shield = l.kind == WeaponKind.Missile ? (layers > 0 ? "   <color=#59CC73>pierces shields</color>" : "")
-                                                             : layers > 0 ? "   <color=#E64033>" + Mathf.Min(layers, l.salvo) + " stopped by shields</color>" : "";
+                string shield = ShieldNote(l, b.EnemyShieldLayers);
+                string what = l.kind == WeaponKind.Emp ? "     no damage: drains shields" + (aimed.system != EnemyTarget.Hull ? ", knocks out " + aimed.name.ToLowerInvariant() : "") : "";
                 Set(i < optionLabels.Length ? optionLabels[i] : null,
-                    "<b>" + l.name.ToUpperInvariant() + "</b>  ×" + l.salvo + "     " + pct + "% to hit" + (l.salvo > 1 ? " each" : "") +
-                    "     " + l.left + " left\n<size=80%>" + (why == null ? "<color=#59CC73>READY: tap to fire</color>" : why) + shield + "</size>");
+                    "<b>" + l.name.ToUpperInvariant() + "</b>" + (l.salvo > 1 ? "  ×" + l.salvo : "") + "     " + pct + "% to hit" + (l.salvo > 1 ? " each" : "") +
+                    "     " + (l.Unlimited ? "no ammo needed" : l.left + " left") + what +
+                    "\n<size=80%>" + (why == null ? "<color=#59CC73>READY: tap to fire</color>" : why) + shield + "</size>");
                 optionButtons[i].interactable = why == null;
+            }
+        }
+
+        //What their shields will do to this weapon right now
+        static string ShieldNote(Launcher l, int layers)
+        {
+            if (layers <= 0) return "";
+            switch (l.shields)
+            {
+                case ShieldEffect.Pierces: return "   <color=#59CC73>pierces shields</color>";
+                case ShieldEffect.Breaks: return "   <color=#59CC73>breaks a shield layer and hits</color>";
+                case ShieldEffect.Drains: return "   <color=#59CC73>drains all " + layers + " shield layer" + (layers == 1 ? "" : "s") + "</color>";
+                default: return "   <color=#E64033>" + Mathf.Min(layers, l.salvo) + " stopped by shields</color>";
             }
         }
 

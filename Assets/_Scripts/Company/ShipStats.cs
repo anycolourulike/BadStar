@@ -7,6 +7,9 @@ namespace Rambler.Crew
     //Where a ship part fits. Every ship has one of each.
     public enum ShipSlot { Engine, Hull, Cargo, Bay, Weapons, Utility }
 
+    //A weapon a ship can carry into a ship battle: built into the ship, or a weapon part on one of its mounts
+    public enum ShipWeapon { None, Missiles, Rockets, Laser, RailGun, Emp, AttackDrone, DefenceDrone }
+
     //What a ship can do for the squad in a mission (used from the Command/Map screen, phase 5b)
     public enum SupportAbility { None, Resupply, Scan, Strike, Extraction }
 

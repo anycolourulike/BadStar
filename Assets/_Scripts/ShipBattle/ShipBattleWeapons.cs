@@ -5,7 +5,9 @@ using Random = UnityEngine.Random;
 
 namespace Rambler.Crew.Battle
 {
-    public enum WeaponKind { Missile, Rocket }
+    public enum WeaponKind { Missile, Rocket, Laser, RailGun, Emp }
+    //What a weapon does to shields: stopped by a layer, goes through, breaks a layer and still hits, or drains them all
+    public enum ShieldEffect { Blocked, Pierces, Breaks, Drains }
 
     //One of the ship's weapons: its ammunition, reload and how well it hits
     [Serializable]
@@ -23,10 +25,22 @@ namespace Rambler.Crew.Battle
         [Range(0f, 1f)] public float accuracy = 0.85f;
         [Tooltip("Hit chance lost against a target at full speed.")]
         [Range(0f, 1f)] public float speedPenalty = 0.25f;
+        [Tooltip("Weapons skill (trait included) needed to use it.")]
+        public int minSkill = 0;
+        public ShieldEffect shields = ShieldEffect.Pierces;
+        [Tooltip("Hits at once (a beam or slug) instead of flying across the map.")]
+        public bool instant;
+        [Tooltip("No hit chance lost to range, and reaches 40% further.")]
+        public bool longRange;
 
         [NonSerialized] public float charge;
         [NonSerialized] public int left;
         public bool Charged => charge >= 1f;
+        //Rounds 0 = never runs out (the laser runs on power)
+        public bool Unlimited => rounds <= 0;
+        public bool HasAmmo => Unlimited || left > 0;
+        public string AmmoText => Unlimited ? "no ammo needed" : left + " / " + rounds;
+        public Launcher Copy() => (Launcher)MemberwiseClone();
     }
 
     //A part of the enemy ship you can aim at on the target picture
@@ -56,18 +70,27 @@ namespace Rambler.Crew.Battle
         {
             public bool incoming;
             public bool hit;
-            //Goes through shields (missiles); rockets are stopped by a layer
-            public bool pierce;
+            public WeaponKind kind;
+            //What the enemy's shields do to it
+            public ShieldEffect shields;
             public int damage;
             public EnemyTarget target;
         }
 
         [Header("Weapons (tactical map)")]
-        [SerializeField] Launcher[] launchers =
+        [Tooltip("Every weapon's numbers; a ship's loadout (built-in weapons and weapon parts) picks from these.")]
+        [SerializeField] Launcher[] weaponCatalogue =
         {
-            new Launcher(),
-            new Launcher { kind = WeaponKind.Rocket, name = "Rockets", rounds = 24, salvo = 3, reloadSeconds = 6f, damage = 14, accuracy = 0.72f, speedPenalty = 0.4f },
+            new Launcher { kind = WeaponKind.Missile, name = "Missiles", rounds = 8, salvo = 1, reloadSeconds = 10f, damage = 45, accuracy = 0.85f, speedPenalty = 0.25f, shields = ShieldEffect.Pierces },
+            new Launcher { kind = WeaponKind.Rocket, name = "Rockets", rounds = 24, salvo = 3, reloadSeconds = 6f, damage = 14, accuracy = 0.72f, speedPenalty = 0.4f, shields = ShieldEffect.Blocked },
+            new Launcher { kind = WeaponKind.Laser, name = "Laser", rounds = 0, salvo = 2, reloadSeconds = 5f, damage = 12, accuracy = 0.8f, speedPenalty = 0.1f, minSkill = 2, shields = ShieldEffect.Blocked, instant = true },
+            new Launcher { kind = WeaponKind.RailGun, name = "Rail gun", rounds = 6, salvo = 1, reloadSeconds = 15f, damage = 60, accuracy = 0.9f, speedPenalty = 0.7f, minSkill = 5, shields = ShieldEffect.Breaks, instant = true, longRange = true },
+            new Launcher { kind = WeaponKind.Emp, name = "EMP", rounds = 4, salvo = 1, reloadSeconds = 12f, damage = 0, accuracy = 0.8f, speedPenalty = 0.3f, minSkill = 4, shields = ShieldEffect.Drains, instant = true },
         };
+        [Tooltip("The loadout when the battle runs without a Company ship (testing from the scene).")]
+        [SerializeField] ShipWeapon[] fallbackWeapons = { ShipWeapon.Missiles, ShipWeapon.Rockets, ShipWeapon.Laser, ShipWeapon.RailGun, ShipWeapon.Emp };
+        [Tooltip("Seconds an EMP knocks the targeted system out.")]
+        [SerializeField] float empKnockout = 12f;
         [SerializeField] float scanSeconds = 6f;
         [Tooltip("Map units; beyond this nothing can be fired.")]
         [SerializeField] float weaponRange = 700f;
@@ -95,6 +118,7 @@ namespace Rambler.Crew.Battle
         [SerializeField] float fuelBurn = 0.12f;
 
         TacticalSpace space;
+        readonly List<Launcher> launchers = new List<Launcher>();
         float bridgeDown;
         bool fuelWarned;
 
@@ -120,7 +144,17 @@ namespace Rambler.Crew.Battle
             space = TacticalSpace.Instance != null ? TacticalSpace.Instance : FindObjectOfType<TacticalSpace>();
             Fuel = maxFuel;
             EnemyBridge = enemySystemHealth;
-            foreach (var l in launchers) { l.left = l.rounds; l.charge = 0.5f; }
+            //The ship's weapons: built in, then the weapon parts on its mounts
+            launchers.Clear();
+            var loadout = record != null && record.Definition != null ? record.Weapons : new List<ShipWeapon>(fallbackWeapons);
+            foreach (var w in loadout)
+            {
+                var src = CatalogueEntry(w);
+                if (src == null) continue; //Drones come later
+                var l = src.Copy();
+                l.left = l.rounds; l.charge = 0.5f;
+                launchers.Add(l);
+            }
             if (space != null && space.enemyShip != null) space.enemyShip.DisplayName = enemyName;
             if (space != null && space.playerShip != null) space.playerShip.DisplayName = ShipName;
         }
@@ -130,7 +164,7 @@ namespace Rambler.Crew.Battle
             bool manned = IsManned(Station.Weapons);
             float eff = Effect(Station.Weapons);
             foreach (var l in launchers)
-                if (manned && l.left > 0) l.charge = Mathf.Min(1f, l.charge + eff * dt / Mathf.Max(0.5f, l.reloadSeconds));
+                if (manned && l.HasAmmo) l.charge = Mathf.Min(1f, l.charge + eff * dt / Mathf.Max(0.5f, l.reloadSeconds));
 
             if (Scanning && manned)
             {
@@ -143,7 +177,7 @@ namespace Rambler.Crew.Battle
                 }
             }
 
-            if (bridgeDown > 0f && (bridgeDown -= dt) <= 0f) { EnemyBridge = enemySystemHealth / 2; Log("The " + enemyName + "'s bridge is back in action."); }
+            if (bridgeDown > 0f && (bridgeDown -= dt) <= 0f) { EnemyBridge = Mathf.Max(EnemyBridge, enemySystemHealth / 2); Log("The " + enemyName + "'s bridge is back in action."); }
 
             //Crew at Weapons (not you) scan, then fire whatever is loaded at their chosen target
             if (manned && eff > 0f && !IsPlayerControlled(Station.Weapons)) AutoGunner();
@@ -171,7 +205,7 @@ namespace Rambler.Crew.Battle
             float c = l.accuracy + skillAccuracy * GunnerSkill;
             var foe = EnemyShip;
             if (foe != null && !EnemyBridgeDown) c -= l.speedPenalty * foe.SpeedShare;
-            c -= 0.15f * Mathf.Clamp01(Range / Mathf.Max(1f, weaponRange));
+            if (!l.longRange) c -= 0.15f * Mathf.Clamp01(Range / Mathf.Max(1f, weaponRange));
             if (target != EnemyTarget.Hull) c -= roomAimPenalty;
             if (!Scanned) c -= unscannedPenalty;
             return Mathf.Clamp(c, 0.05f, 0.95f);
@@ -182,8 +216,9 @@ namespace Rambler.Crew.Battle
         {
             if (State != BattleState.Fighting) return "battle over";
             if (!IsManned(Station.Weapons) || Effect(Station.Weapons) <= 0f) return IsDamaged(Station.Weapons) ? "weapons damaged" : "no power";
-            if (l.left < 1) return "no rounds";
-            if (Range > weaponRange) return "out of range";
+            if (GunnerSkill < l.minSkill) return "needs Weapons skill " + l.minSkill;
+            if (!l.HasAmmo) return "no rounds";
+            if (Range > RangeOf(l)) return "out of range";
             if (!l.Charged) return "reloading " + Mathf.CeilToInt((1f - l.charge) * l.reloadSeconds / Mathf.Max(0.1f, Effect(Station.Weapons))) + "s";
             return null;
         }
@@ -193,18 +228,21 @@ namespace Rambler.Crew.Battle
             if (l == null || NotReady(l) != null) return false;
             if (!Scanned) target = EnemyTarget.Hull;
             l.charge = 0f;
-            int count = Mathf.Min(l.salvo, l.left);
-            l.left -= count;
+            int count = l.Unlimited ? l.salvo : Mathf.Min(l.salvo, l.left);
+            if (!l.Unlimited) l.left -= count;
             float chance = Chance(l, target);
-            int dmg = Mathf.Max(1, Mathf.RoundToInt(l.damage * firepower / 70f));
+            int dmg = l.damage <= 0 ? 0 : Mathf.Max(1, Mathf.RoundToInt(l.damage * firepower / 70f));
             var prefab = space != null ? (l.kind == WeaponKind.Missile ? space.missilePrefab : space.rocketPrefab) : null;
+            string what = target == EnemyTarget.Hull ? "hull" : target.ToString().ToLowerInvariant();
+            string shots = count > 1 ? count + " " + (l.instant ? l.name.ToLowerInvariant() + " shots" : l.name.ToLowerInvariant()) : (l.instant ? l.name + " shot" : l.name.TrimEnd('s'));
+            Log(shots + " away at the " + enemyName + "'s " + what + " (" + Mathf.RoundToInt(chance * 100f) + "%).");
             for (int i = 0; i < count; i++)
             {
-                var shot = new Shot { hit = Random.value < chance, damage = dmg, target = target, pierce = l.kind == WeaponKind.Missile };
-                if (!Launch(prefab, PlayerShip, EnemyShip, shot, i)) Resolve(shot); //No map: lands at once
+                var shot = new Shot { hit = Random.value < chance, damage = dmg, target = target, kind = l.kind, shields = l.shields };
+                //Beams and slugs land at once; missiles and rockets fly (and with no map, land at once too)
+                if (l.instant) { Beam(l.kind, shot.hit, i); Resolve(shot); }
+                else if (!Launch(prefab, PlayerShip, EnemyShip, shot, i)) Resolve(shot);
             }
-            string what = target == EnemyTarget.Hull ? "hull" : target.ToString().ToLowerInvariant();
-            Log((count > 1 ? count + " " + l.name.ToLowerInvariant() : l.name.TrimEnd('s')) + " away at the " + enemyName + "'s " + what + " (" + Mathf.RoundToInt(chance * 100f) + "%).");
             return true;
         }
 
@@ -212,15 +250,62 @@ namespace Rambler.Crew.Battle
         {
             if (!Scanned && !Scanning) StartScan();
             var target = Scanned ? Target : EnemyTarget.Hull;
-            //Rockets up close, missiles at range; whatever is loaded
-            bool close = Range < weaponRange * 0.5f;
+            //Whatever is loaded that does the most good right now
             Launcher pick = null;
+            float best = 0f;
             foreach (var l in launchers)
             {
                 if (NotReady(l) != null) continue;
-                if (pick == null || (close ? l.kind == WeaponKind.Rocket : l.kind == WeaponKind.Missile)) pick = l;
+                float v = Worth(l, target);
+                if (v > best) { best = v; pick = l; }
             }
             if (pick != null) FireAt(pick, target);
+        }
+
+        //Roughly the damage a shot is worth: rockets and lasers lose what the shields stop (though stripping layers
+        //counts for something), an EMP is worth it to drop shields or a system, and limited rounds are kept a little
+        float Worth(Launcher l, EnemyTarget target)
+        {
+            float c = Chance(l, target);
+            int layers = EnemyShieldLayers;
+            if (l.kind == WeaponKind.Emp) return (layers > 0 ? 30f : 0f) + (target != EnemyTarget.Hull ? 15f : 0f) * c;
+            int through = l.shields == ShieldEffect.Blocked ? Mathf.Max(0, l.salvo - layers) : l.salvo;
+            float v = c * l.damage * through + (l.shields == ShieldEffect.Blocked || l.shields == ShieldEffect.Breaks ? Mathf.Min(layers, l.salvo) * 6f : 0f);
+            return l.Unlimited ? v : v * 0.85f;
+        }
+
+        public float RangeOf(Launcher l) => l.longRange ? weaponRange * 1.4f : weaponRange;
+
+        Launcher CatalogueEntry(ShipWeapon w)
+        {
+            WeaponKind kind;
+            switch (w)
+            {
+                case ShipWeapon.Missiles: kind = WeaponKind.Missile; break;
+                case ShipWeapon.Rockets: kind = WeaponKind.Rocket; break;
+                case ShipWeapon.Laser: kind = WeaponKind.Laser; break;
+                case ShipWeapon.RailGun: kind = WeaponKind.RailGun; break;
+                case ShipWeapon.Emp: kind = WeaponKind.Emp; break;
+                default: return null;
+            }
+            foreach (var l in weaponCatalogue) if (l != null && l.kind == kind) return l;
+            return null;
+        }
+
+        //The line an instant shot leaves on the map: a red laser, a white rail streak, a blue EMP arc
+        void Beam(WeaponKind kind, bool hit, int index)
+        {
+            if (!HasTacticalMap) return;
+            Vector3 from = PlayerShip.Position, to = EnemyShip.Position;
+            Vector3 side = Vector3.Cross(Vector3.up, (to - from).normalized);
+            if (!hit) to += side * Random.Range(28f, 45f) * (Random.value < 0.5f ? -1f : 1f);
+            from += side * (index - 0.5f) * 5f;
+            switch (kind)
+            {
+                case WeaponKind.Laser: TacticalBeam.Fire(space.transform, from, to, new Color(1f, 0.25f, 0.2f, 1f), 4f, 0.35f, false); break;
+                case WeaponKind.RailGun: TacticalBeam.Fire(space.transform, from, to, new Color(0.85f, 0.95f, 1f, 1f), 2.5f, 0.6f, false); break;
+                default: TacticalBeam.Fire(space.transform, from, to, new Color(0.45f, 0.75f, 1f, 1f), 5f, 0.5f, true); break;
+            }
         }
 
         // ---------- Projectiles ----------
@@ -264,7 +349,12 @@ namespace Rambler.Crew.Battle
                 else Log("Evaded a shot!");
                 return;
             }
-            if (shot.hit) { if (!EnemyShieldsStop(shot)) ApplyEnemyDamage(shot.target, shot.damage); }
+            if (shot.hit)
+            {
+                if (EnemyShieldsStop(shot)) return;
+                if (shot.kind == WeaponKind.Emp) EmpEnemy(shot.target);
+                else ApplyEnemyDamage(shot.target, shot.damage);
+            }
             else Log("Missed the " + enemyName + ".");
         }
 
@@ -307,6 +397,24 @@ namespace Rambler.Crew.Battle
         }
 
         // ---------- Damage to the enemy ----------
+
+        //An EMP: drains every shield layer and knocks the targeted system out for a while (no hull damage)
+        void EmpEnemy(EnemyTarget target)
+        {
+            bool hadShields = EnemyShieldCharge >= 1f;
+            EnemyShieldCharge = 0f;
+            if (hadShields && HasTacticalMap) space.enemyShip.FlashShield();
+            string what = null;
+            switch (target)
+            {
+                case EnemyTarget.Weapons: weaponsDown = Mathf.Max(weaponsDown, empKnockout); what = "weapons"; break;
+                case EnemyTarget.Engines: enginesDown = Mathf.Max(enginesDown, empKnockout); what = "engines"; break;
+                case EnemyTarget.Bridge: bridgeDown = Mathf.Max(bridgeDown, empKnockout); what = "bridge"; break;
+                case EnemyTarget.Shields: StunEnemyShields(empKnockout); what = "shield generator"; break;
+            }
+            Log("<color=#73BFFF>EMP hit!</color> " + (hadShields ? "The " + enemyName + "'s shields are drained" : "No shields to drain") +
+                (what != null ? " and its " + what + " is out for " + Mathf.RoundToInt(empKnockout) + "s." : "."));
+        }
 
         void ApplyEnemyDamage(EnemyTarget target, int dmg)
         {
