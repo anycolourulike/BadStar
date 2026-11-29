@@ -25,6 +25,8 @@ namespace Rambler.Crew
         [SerializeField] Weapon[] startingWeapons = new Weapon[0];
         [Tooltip("Special talents: each makes them much better at one ship station, or at healing in the medbay.")]
         [SerializeField] CrewTrait[] traits = new CrewTrait[0];
+        [Tooltip("How they crack when their morale breaks: run for it (Coward) or charge the enemy (Berserker).")]
+        [SerializeField] Rambler.Control.Temperament temperament = Rambler.Control.Temperament.Coward;
 
         public GameObject Prefab => prefab;
         public CharacterType Type => type;
@@ -36,5 +38,6 @@ namespace Rambler.Crew
         public Weapon[] StartingWeapons => startingWeapons;
         public Sprite Portrait => Icon;
         public CrewTrait[] Traits => traits ?? new CrewTrait[0];
+        public Rambler.Control.Temperament Temperament => temperament;
     }
 }

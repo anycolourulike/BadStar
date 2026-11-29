@@ -506,6 +506,12 @@ namespace Rambler.Crew.UI
         {
             var sb = new System.Text.StringBuilder();
             foreach (var t in r.Traits) sb.Append("\n<color=#F2B233><b>" + CrewTraits.Name(t) + "</b></color>: " + CrewTraits.Describe(t));
+            //How they crack under fire
+            var def = r.Definition;
+            if (def != null)
+                sb.Append(def.Temperament == Rambler.Control.Temperament.Coward
+                    ? "\n<color=#F2D933><b>Breaks: Coward</b></color>: runs for it when morale breaks"
+                    : "\n<color=#E64033><b>Breaks: Berserker</b></color>: charges the enemy when morale breaks");
             return sb.ToString();
         }
 

@@ -113,11 +113,19 @@ namespace Rambler.Control
         public bool AddPlayer(GameObject character)
         {
             if (character == null) return false;
+            //People have nerves; hacked robots don't
+            if (character.GetComponent<Morale>() == null && !IsRobot(character)) character.AddComponent<Morale>();
             if (players.Contains(character)) return true;
             if (IsFull) return false;
             players.Add(character);
             PlayersChanged?.Invoke();
             return true;
+        }
+
+        static bool IsRobot(GameObject c)
+        {
+            var id = c.GetComponent<Rambler.Ship.CharacterIdentity>();
+            return id != null && id.CanBeHacked;
         }
 
         //Take control of one of your characters; ignored if they are dead or not yours
@@ -126,6 +134,9 @@ namespace Rambler.Control
             if (character == null || character == activePlayer || !players.Contains(character)) return;
             var health = character.GetComponent<Health>();
             if (health != null && health.IsDead()) return;
+            //Broken morale: they won't take orders until they calm down
+            var morale = character.GetComponent<Morale>();
+            if (morale != null && morale.IsBroken) return;
             ControlPlayer(character);
         }
 
@@ -186,7 +197,17 @@ namespace Rambler.Control
             players.Remove(player);
             PlayersChanged?.Invoke();
             //Only take the player off the character they're using if that one died
-            if (wasActive && players.Count > 0) ControlPlayer(players[0]);
+            if (wasActive && players.Count > 0)
+            {
+                //A steady one if there is one
+                var next = players[0];
+                foreach (var p in players)
+                {
+                    var m = p != null ? p.GetComponent<Morale>() : null;
+                    if (p != null && (m == null || !m.IsBroken)) { next = p; break; }
+                }
+                ControlPlayer(next);
+            }
         }
       
         void UpdateInventory()

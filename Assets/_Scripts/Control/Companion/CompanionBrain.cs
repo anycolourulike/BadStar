@@ -89,17 +89,30 @@ namespace Rambler.Control
         //At (or on the way to) a station it was posted to: stays there in a fight
         public bool AtStation => PostName != null && HasPost;
 
+        //An order from the Command screen: follow whoever the player is controlling (kept through switches)
         public void OrderFollow()
+        {
+            ClearOrder();
+            followOrdered = true;
+        }
+
+        //No order: with individual control (SquadOrders.IndividualControl) a companion holds where it was left
+        void ClearOrder()
         {
             Order = SquadOrder.Follow;
             OrderTarget = null;
             PostName = null;
+            followOrdered = false;
         }
+
+        bool followOrdered;
+        Morale morale;
 
         public void OrderHold() => OrderHoldAt(transform.position);
 
         public void OrderHoldAt(Vector3 position)
         {
+            followOrdered = false;
             Order = SquadOrder.Hold;
             OrderPosition = position;
             OrderTarget = null;
@@ -114,6 +127,7 @@ namespace Rambler.Control
             OrderPosition = destination;
             OrderTarget = null;
             PostName = null;
+            followOrdered = false;
         }
 
         //Go to a named post (a ship's station) and stay there, fighting from it
@@ -127,6 +141,7 @@ namespace Rambler.Control
         {
             if (target == null || !IsAlive(target)) return;
             Order = SquadOrder.Attack;
+            followOrdered = false;
             OrderTarget = target;
             PostName = null;
             Target = target;
@@ -161,6 +176,7 @@ namespace Rambler.Control
             mover = GetComponent<Mover>();
             health = GetComponent<Health>();
             cover = GetComponent<CoverUser>();
+            morale = GetComponent<Morale>();
             tree = GetComponent<BDTree>();
             oldBrain = GetComponent<AIController>();
             oldSight = GetComponent<FieldOfView>();
@@ -201,12 +217,17 @@ namespace Rambler.Control
             Leader = newLeader;
             if (IsControlled)
             {
-                OrderFollow(); //The player drives it now; an old order shouldn't resume when control moves on
+                ClearOrder(); //The player drives it now; an old order shouldn't resume when control moves on
                 StopTree();
                 Target = null;
                 TargetVisible = false;
             }
-            else if (!IsDead) StartTree();
+            else if (!IsDead)
+            {
+                //Controlled one at a time: left without an order, it holds where it stands and fights from there
+                if (SquadOrders.IndividualControl && Order == SquadOrder.Follow && !followOrdered) OrderHoldAt(transform.position);
+                StartTree();
+            }
         }
 
         void StartTree()
@@ -234,6 +255,14 @@ namespace Rambler.Control
                 return;
             }
             if (IsControlled) return;
+            //Morale broken: Morale drives it (runs or charges); the tree waits until it calms down
+            if (morale == null) morale = GetComponent<Morale>();
+            if (morale != null && morale.IsBroken)
+            {
+                if (treeRunning && tree != null) { tree.StopBehavior(); treeRunning = false; }
+                UpdateWeapon();
+                return;
+            }
             //At the spot it was sent to (even if a fight broke out on the way): it holds there now
             if (Order == SquadOrder.Move && (transform.position - OrderPosition).sqrMagnitude < 1.44f) Order = SquadOrder.Hold;
             //The tree can end on its own (e.g. a task fails out); a living companion always restarts it
@@ -270,7 +299,9 @@ namespace Rambler.Control
                     LastSeenTime = Time.time;
                     return;
                 }
-                OrderFollow();
+                //Its target is down: hold where it is (or follow, without individual control)
+                if (SquadOrders.IndividualControl) OrderHoldAt(transform.position);
+                else ClearOrder();
             }
 
             //On a post it fights what threatens the post; otherwise what threatens the player
