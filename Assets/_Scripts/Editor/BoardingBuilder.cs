@@ -26,8 +26,9 @@ namespace Rambler.EditorTools
         //The Puffin's origin: nose pointing +x, stern on the airlock; its floor is 1.4 above its origin
         static readonly Vector3 DockPosition = new Vector3(20.5f, -1.4f, -5.5f);
         static readonly Quaternion DockRotation = Quaternion.Euler(90f, 90f, 0f);
-        //Enemy crew posts in Puffin space (x across, y nose-ward), on its floor: cockpit, nook, mid, hold
-        static readonly Vector2[] PostsLocal = { new Vector2(0.6f, 9.6f), new Vector2(-0.6f, 9.6f), new Vector2(0f, 6.6f), new Vector2(0f, 1.5f), new Vector2(1.1f, -3.5f), new Vector2(-1.1f, -6f) };
+        //Enemy crew posts in Puffin space (x across, y nose-ward), on its floor, in the order the crew fill them:
+        //hold, cockpit, mid, cockpit, nook, rear of the hold
+        static readonly Vector2[] PostsLocal = { new Vector2(1.1f, -3.5f), new Vector2(0.8f, 8.3f), new Vector2(0f, 1.5f), new Vector2(-0.8f, 8.3f), new Vector2(0f, 6.6f), new Vector2(-1.1f, -6f) };
 
         [MenuItem("Tools/Company/Build Boarding Dock")]
         static void Build()
@@ -53,6 +54,9 @@ namespace Rambler.EditorTools
             if (cutaway != null) cutaway.enabled = false;
             var ramp = puffin.transform.Find("SW_Ramp");
             if (ramp != null) ramp.gameObject.SetActive(false);
+            //An empty hold: the cargo boxes go
+            var cargo = puffin.transform.Find("SW_Cargo");
+            if (cargo != null) cargo.gameObject.SetActive(false);
 
             //The collar: a floor and two walls from our hull to their hold
             var interior = puffin.transform.Find("SW_Interior").GetComponent<Renderer>().bounds;
@@ -77,6 +81,10 @@ namespace Rambler.EditorTools
             var surface = dock.AddComponent<NavMeshSurface>();
             surface.collectObjects = CollectObjects.Children;
             if (shipSurface != null) { surface.agentTypeID = shipSurface.agentTypeID; surface.useGeometry = shipSurface.useGeometry; surface.layerMask = shipSurface.layerMask; }
+            //Fine voxels, so the two 0.3 m steps up to the cockpit read as steps (coarse ones see one 0.6 m wall)
+            surface.overrideVoxelSize = true;
+            surface.voxelSize = 0.06f;
+            surface.minRegionArea = 0.5f;
             surface.BuildNavMesh();
             if (AssetDatabase.LoadAssetAtPath<Object>(NavMeshPath) != null) AssetDatabase.DeleteAsset(NavMeshPath);
             AssetDatabase.CreateAsset(surface.navMeshData, NavMeshPath);
