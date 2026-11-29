@@ -13,8 +13,10 @@ namespace Rambler.EditorTools
 {
     //The ship-to-ship layer of a ship battle:
     //  Build Tactical Space   puts the tactical map into the open ShipBattle scene, far below the ship: the Titan
-    //                         contour surface, a light for each ship, the enemy's model for the target picture, and
+    //                         contour surface, a light for each ship, the enemy's still for the target picture, and
     //                         the missile / rocket prefabs (Missile and Rocket Behavior models, URP materials).
+    //  Render Enemy Picture   renders the enemy ship's model from above once, into a still the target picture shows
+    //                         (the model is only in the scene while it's being rendered).
     //  BuildWeaponsScreen     the Weapons station's screen in the HUD (called by Tools > Company > Build Ship Battle).
     public static class TacticalBuilder
     {
@@ -22,6 +24,7 @@ namespace Rambler.EditorTools
         const string MatFolder = Folder + "/Materials";
         const string MapTexture = Folder + "/TitanMap1.png";
         const string EnemyModel = "Assets/Puffin/Puffin.prefab";
+        const string EnemyPicture = Folder + "/RaiderPicture.png";
         const string PackagePrefabs = "Assets/Missile and Rocket behavior/Media/Prefabs/Clear_Prefabs/Missile/";
         static readonly Vector3 Origin = new Vector3(0f, -1000f, 0f);
 
@@ -38,6 +41,91 @@ namespace Rambler.EditorTools
             EditorSceneManager.MarkSceneDirty(scene);
             EditorSceneManager.SaveScene(scene);
             Debug.Log("[Company] Tactical space built into " + scene.path + ".");
+        }
+
+        [MenuItem("Tools/Company/Render Enemy Picture")]
+        static void RenderPictureMenu()
+        {
+            var root = Object.FindObjectOfType<TacticalSpace>();
+            if (root == null) { Debug.LogWarning("[Company] Open the ShipBattle scene (with its tactical space) first."); return; }
+            RenderEnemyPicture(root);
+            //The live model the old target picture photographed is no longer needed
+            if (root.portrait != null) { Object.DestroyImmediate(root.portrait.gameObject); root.portrait = null; }
+            EditorUtility.SetDirty(root);
+            EditorSceneManager.MarkSceneDirty(root.gameObject.scene);
+        }
+
+        //Puts the enemy's model next to the tactical map for a moment, renders it from above with its length across
+        //the picture (nose to the right), saves the still and hands it to the tactical space with where the ship sits
+        internal static void RenderEnemyPicture(TacticalSpace root)
+        {
+            var model = AssetDatabase.LoadAssetAtPath<GameObject>(EnemyModel);
+            if (model == null) { Debug.LogWarning("[Company] No enemy model at " + EnemyModel + "; the target picture will be empty."); return; }
+            var m = (GameObject)PrefabUtility.InstantiatePrefab(model, root.gameObject.scene);
+            m.transform.position = root.transform.position + new Vector3(6000f, 0f, 0f);
+            var camGo = new GameObject("EnemyPictureCamera");
+            RenderTexture rt = null;
+            try
+            {
+                var renderers = m.GetComponentsInChildren<Renderer>();
+                if (renderers.Length == 0) return;
+                Bounds all = renderers[0].bounds;
+                foreach (var r in renderers) all.Encapsulate(r.bounds);
+                const int w = 2048, h = 1024;
+                var cam = camGo.AddComponent<Camera>();
+                cam.orthographic = true;
+                cam.clearFlags = CameraClearFlags.SolidColor;
+                cam.backgroundColor = new Color(0.05f, 0.06f, 0.08f);
+                cam.enabled = false;
+                rt = new RenderTexture(w, h, 24, RenderTextureFormat.ARGB32);
+                cam.targetTexture = rt;
+                cam.aspect = (float)w / h;
+                Vector3 nose = all.size.x > all.size.z ? m.transform.right : m.transform.forward;
+                nose.y = 0f; nose = nose.sqrMagnitude > 0.001f ? nose.normalized : Vector3.forward;
+                cam.transform.rotation = Quaternion.LookRotation(Vector3.down, Vector3.Cross(nose, Vector3.up));
+                cam.transform.position = all.center + Vector3.up * (all.extents.y + 50f);
+                cam.nearClipPlane = 1f;
+                cam.farClipPlane = all.size.y + 100f;
+                Vector3 right = cam.transform.right, up = cam.transform.up;
+                float halfW = 0f, halfH = 0f;
+                for (int i = 0; i < 8; i++)
+                {
+                    Vector3 c = new Vector3(i % 2 == 0 ? all.min.x : all.max.x, (i / 2) % 2 == 0 ? all.min.y : all.max.y, i < 4 ? all.min.z : all.max.z) - all.center;
+                    halfW = Mathf.Max(halfW, Mathf.Abs(Vector3.Dot(c, right)));
+                    halfH = Mathf.Max(halfH, Mathf.Abs(Vector3.Dot(c, up)));
+                }
+                cam.orthographicSize = Mathf.Max(halfH, halfW / cam.aspect) * 1.08f;
+                cam.Render();
+                var prev = RenderTexture.active;
+                RenderTexture.active = rt;
+                var tex = new Texture2D(w, h, TextureFormat.RGB24, false);
+                tex.ReadPixels(new UnityEngine.Rect(0, 0, w, h), 0, 0);
+                tex.Apply();
+                RenderTexture.active = prev;
+                System.IO.File.WriteAllBytes(EnemyPicture, tex.EncodeToPNG());
+                Object.DestroyImmediate(tex);
+                Vector3 lo = cam.WorldToViewportPoint(all.center - right * halfW - up * halfH);
+                Vector3 hi = cam.WorldToViewportPoint(all.center + right * halfW + up * halfH);
+                root.enemyPictureShip = UnityEngine.Rect.MinMaxRect(Mathf.Min(lo.x, hi.x), Mathf.Min(lo.y, hi.y), Mathf.Max(lo.x, hi.x), Mathf.Max(lo.y, hi.y));
+
+                AssetDatabase.ImportAsset(EnemyPicture, ImportAssetOptions.ForceUpdate);
+                var imp = (TextureImporter)AssetImporter.GetAtPath(EnemyPicture);
+                imp.textureType = TextureImporterType.Default;
+                imp.mipmapEnabled = false;
+                imp.wrapMode = TextureWrapMode.Clamp;
+                imp.npotScale = TextureImporterNPOTScale.None;
+                imp.maxTextureSize = 2048;
+                imp.SaveAndReimport();
+                root.enemyPicture = AssetDatabase.LoadAssetAtPath<Texture2D>(EnemyPicture);
+                EditorUtility.SetDirty(root);
+                Debug.Log("[Company] Enemy picture saved to " + EnemyPicture + ".");
+            }
+            finally
+            {
+                if (rt != null) { rt.Release(); Object.DestroyImmediate(rt); }
+                Object.DestroyImmediate(camGo);
+                Object.DestroyImmediate(m);
+            }
         }
 
         internal static void BuildSpace()
@@ -79,20 +167,8 @@ namespace Rambler.EditorTools
             root.playerShip = Ship(root.transform, "Ship_Player", TacticalShip.Side.Player, "Shearwater", new Vector3(0f, 0f, -200f), 40f, new Color(0.45f, 0.85f, 1f), MatFolder + "/ShipPlayer.mat");
             root.enemyShip = Ship(root.transform, "Ship_Enemy", TacticalShip.Side.Enemy, "Raider", new Vector3(320f, 0f, 160f), 34f, new Color(1f, 0.3f, 0.22f), MatFolder + "/ShipEnemy.mat");
 
-            //The enemy's model, off to one side, photographed from above for the target picture (nose +z)
-            var model = AssetDatabase.LoadAssetAtPath<GameObject>(EnemyModel);
-            if (model != null)
-            {
-                var portrait = new GameObject("EnemyPortrait").transform;
-                portrait.SetParent(root.transform, false);
-                portrait.localPosition = new Vector3(6000f, 0f, 0f);
-                var m = (GameObject)PrefabUtility.InstantiatePrefab(model, root.gameObject.scene);
-                m.transform.SetParent(portrait, false);
-                foreach (var c in m.GetComponentsInChildren<Collider>()) Object.DestroyImmediate(c);
-                foreach (var mb in m.GetComponentsInChildren<MonoBehaviour>()) Object.DestroyImmediate(mb);
-                root.portrait = portrait;
-            }
-            else Debug.LogWarning("[Company] No enemy model at " + EnemyModel + "; the target picture will be empty.");
+            //The enemy's still for the target picture
+            RenderEnemyPicture(root);
 
             //Projectiles
             var blast = Blast();

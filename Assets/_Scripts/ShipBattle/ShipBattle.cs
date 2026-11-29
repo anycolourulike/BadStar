@@ -64,6 +64,12 @@ namespace Rambler.Crew.Battle
         [Range(0f, 1f)] [SerializeField] float stationHitChance = 0.1f;
         [Range(0f, 1f)] [SerializeField] float breachChance = 0.08f;
 
+        [Header("Features (switch parts of the battle off while they're reworked)")]
+        [Tooltip("Room hits, fires, breaches, room EMPs, oxygen and life support, hands-on repairs, venting, the medbay and armoury. Off: hits only cost hull and can damage a station.")]
+        [SerializeField] bool roomFeatures = false;
+        [Tooltip("Boarding parties cutting in through the hull.")]
+        [SerializeField] bool boarding = true;
+
         [Header("Boarders")]
         [SerializeField] GameObject[] boarderPrefabs = new GameObject[0];
         [SerializeField] float firstBoarding = 30f;
@@ -365,7 +371,7 @@ namespace Rambler.Crew.Battle
             Hull = Mathf.Max(0, Hull - dmg);
             CameraShake();
             //The shot lands in a room: what it does there depends on the room (RoomHit in ShipBattleRooms)
-            var hitRoom = RandomRoom();
+            var hitRoom = roomFeatures ? RandomRoom() : null;
             string msg = "Hit" + (hitRoom != null ? " in the " + hitRoom.roomName : "") + "! -" + dmg + " hull.";
             if (hitRoom != null) { msg += RoomHitEffects(hitRoom); Log(msg); if (Hull <= 0) End(BattleState.Lost); return; }
             if (UnityEngine.Random.value < stationHitChance)
@@ -380,7 +386,7 @@ namespace Rambler.Crew.Battle
                     msg += " The " + s + " station is damaged!";
                 }
             }
-            if (UnityEngine.Random.value < breachChance && ShipRoom.All.Count > 0)
+            if (roomFeatures && UnityEngine.Random.value < breachChance && ShipRoom.All.Count > 0)
             {
                 var room = ShipRoom.All[UnityEngine.Random.Range(0, ShipRoom.All.Count)];
                 if (!breaches.ContainsKey(room))
@@ -398,7 +404,7 @@ namespace Rambler.Crew.Battle
 
         void Board()
         {
-            if (boarderPrefabs == null || boarderPrefabs.Length == 0) return;
+            if (!boarding || boarderPrefabs == null || boarderPrefabs.Length == 0) return;
             var points = new List<ShipSpawnPoint>();
             foreach (var p in ShipSpawnPoint.All) if (p.Serves(ShipUnit.Crew)) points.Add(p);
             if (points.Count == 0) return;

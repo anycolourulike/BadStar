@@ -90,6 +90,7 @@ namespace Rambler.Crew.Battle
         {
             get
             {
+                if (!roomFeatures) return true;
                 if (damaged.Contains(Station.Systems) || IsEmped(Station.Systems) || Pips(Station.Systems) <= 0) return false;
                 var t = Terminal(Station.Systems);
                 return t == null || !t.Hijacked;
@@ -188,12 +189,15 @@ namespace Rambler.Crew.Battle
 
         public void StartFire(ShipRoom room, float size)
         {
-            if (room == null || room.Oxygen < fireNeedsOxygen) return;
+            if (!roomFeatures || room == null || room.Oxygen < fireNeedsOxygen) return;
             fires[room] = Mathf.Max(FireLevel(room), size);
         }
 
+        public bool RoomFeatures => roomFeatures;
+
         void RoomsUpdate(float dt)
         {
+            if (!roomFeatures) return;
             //EMP wears off
             foreach (var room in new List<ShipRoom>(emps.Keys))
             {

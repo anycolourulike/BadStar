@@ -61,6 +61,7 @@ namespace Rambler.Crew.Battle
             Practice(dt);
             StationAI(dt);
             Takeovers(dt);
+            if (!roomFeatures) return;
             if ((medbayTimer -= dt) <= 0f) { medbayTimer = 0.5f; Medbay(0.5f); }
             if ((armouryTimer -= dt) <= 0f) { armouryTimer = 2f; Armoury(); }
         }
@@ -150,6 +151,7 @@ namespace Rambler.Crew.Battle
         //Vent rooms boarders (or a big fire) are in when none of the squad is; let the air back in once it's clear
         void ThinkSystems()
         {
+            if (!roomFeatures) return;
             foreach (var room in ShipRoom.All)
             {
                 if (room == null || breaches.ContainsKey(room)) continue;
@@ -224,7 +226,7 @@ namespace Rambler.Crew.Battle
             Hull = Mathf.Max(0, Hull - dmg);
             CameraShake();
             string msg = "<color=#E64033>Our own guns fire into the ship!</color> -" + dmg + " hull.";
-            if (ShipRoom.All.Count > 0 && Random.value < 0.3f)
+            if (roomFeatures && ShipRoom.All.Count > 0 && Random.value < 0.3f)
             {
                 var room = ShipRoom.All[Random.Range(0, ShipRoom.All.Count)];
                 if (room != null && !breaches.ContainsKey(room)) { breaches[room] = breachSeconds; room.VentOxygen(); msg += " Breach in the " + room.roomName + "!"; }
@@ -248,6 +250,7 @@ namespace Rambler.Crew.Battle
                 if (door.IsSealed) door.SetSealed(false);
                 door.Open();
             }
+            if (!roomFeatures) return;
             foreach (var room in ShipRoom.All)
             {
                 if (room == null || room.IsVenting || !room.HasPlayerSide()) continue;

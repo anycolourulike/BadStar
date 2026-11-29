@@ -251,7 +251,10 @@ namespace Rambler.Crew.Battle
         void TakePicture()
         {
             var space = Battle.Space;
-            if (space == null || space.portrait == null || picture == null) return;
+            if (space == null || picture == null) return;
+            if (space.enemyPicture != null) { ShowStill(space.enemyPicture, space.enemyPictureShip); return; }
+            if (space.portrait == null) return;
+            picture.uvRect = new Rect(0f, 0f, 1f, 1f);
             var renderers = space.portrait.GetComponentsInChildren<Renderer>();
             if (renderers.Length == 0) return;
             Bounds all = renderers[0].bounds;
@@ -293,6 +296,20 @@ namespace Rambler.Crew.Battle
         }
 
         Rect shipInPicture = new Rect(0f, 0f, 1f, 1f);
+
+        //The still fills the picture without stretching: the spare width or height shows the still's plain edge
+        void ShowStill(Texture tex, Rect ship)
+        {
+            picture.texture = tex;
+            var r = picture.rectTransform.rect;
+            float panel = r.height > 1f ? r.width / r.height : 2f, img = (float)tex.width / Mathf.Max(1, tex.height);
+            var uv = new Rect(0f, 0f, 1f, 1f);
+            if (panel > img) { uv.width = panel / img; uv.x = (1f - uv.width) / 2f; }
+            else { uv.height = img / panel; uv.y = (1f - uv.height) / 2f; }
+            picture.uvRect = uv;
+            shipInPicture = Rect.MinMaxRect((ship.xMin - uv.x) / uv.width, (ship.yMin - uv.y) / uv.height,
+                                            (ship.xMax - uv.x) / uv.width, (ship.yMax - uv.y) / uv.height);
+        }
 
         void BuildZones()
         {
