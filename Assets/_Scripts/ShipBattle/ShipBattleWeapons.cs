@@ -224,6 +224,7 @@ namespace Rambler.Crew.Battle
         public string NotReady(Launcher l)
         {
             if (State != BattleState.Fighting) return "battle over";
+            if (Boarding) return "docked";
             if (BreakerNote(ShipSystem.Weapons) != null) return "weapons " + BreakerNote(ShipSystem.Weapons);
             if (!IsManned(Station.Weapons) || Effect(Station.Weapons) <= 0f) return IsDamaged(Station.Weapons) ? "weapons damaged" : "no power";
             if (IsDrone(l) && BreakerNote(ShipSystem.Drones) != null) return "drones " + BreakerNote(ShipSystem.Drones);

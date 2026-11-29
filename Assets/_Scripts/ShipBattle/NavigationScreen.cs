@@ -42,6 +42,8 @@ namespace Rambler.Crew.Battle
         [SerializeField] TextMeshProUGUI evadeLabel;
         [SerializeField] Image evadeBar;
         [SerializeField] Button jumpButton;
+        [Tooltip("Docks with the enemy once its engines are down.")]
+        [SerializeField] Button boardButton;
         [SerializeField] TextMeshProUGUI jumpLabel;
         [SerializeField] Image jumpBar;
 
@@ -82,6 +84,7 @@ namespace Rambler.Crew.Battle
             }
             Wire(evadeButton, () => { if (Battle != null && Battle.StartEvade()) flash = 0.6f; Refresh(); });
             Wire(jumpButton, () => { if (Battle != null) Battle.ToggleEscape(); Refresh(); });
+            Wire(boardButton, () => { if (Battle != null && Battle.StartBoarding()) Close(); });
             if (mapTap != null) mapTap.Tapped = OnMapTapped;
         }
 
@@ -236,6 +239,7 @@ namespace Rambler.Crew.Battle
             var b = Battle;
             if (b == null) return;
             var t = b.Terminal(Station.Navigation);
+            if (boardButton != null && boardButton.gameObject.activeSelf != b.CanBoard) boardButton.gameObject.SetActive(b.CanBoard);
             var me = b.PlayerShip;
             float fuelPct = b.Fuel / Mathf.Max(1f, b.MaxFuel) * 100f;
             Set(headerText, "<b>NAVIGATION</b>   " + (t != null && t.OperatorName != null ? t.OperatorName + ": " + t.SkillName + " " + t.OperatorSkill : "") +

@@ -10,7 +10,7 @@ using Rambler.UI;
 
 namespace Rambler.Crew.Battle
 {
-    public enum BattleState { Fighting, Won, Escaped, Lost }
+    public enum BattleState { Fighting, Won, Escaped, Lost, Boarded }
     public enum EnemyTarget { Hull, Weapons, Engines, Bridge, Shields }
 
     //A fight aboard the player's ship against an enemy ship outside. One per battle scene, next to the ShipAI
@@ -185,6 +185,8 @@ namespace Rambler.Crew.Battle
             if (State != BattleState.Fighting) return;
             float dt = Time.deltaTime;
             ShipMapPanel.AccessNote = damaged.Contains(Station.Systems) ? "(damaged)" : "";
+            //Docked with the enemy: the ship-to-ship fight is over, it's down to the squad (ShipBattleBoarding)
+            if (Boarding) { BoardingUpdate(dt); return; }
 
             //Navigation: the escape jump
             if (Escaping)
@@ -464,14 +466,15 @@ namespace Rambler.Crew.Battle
             if (State != BattleState.Fighting) return;
             State = result;
             StopAllCoroutines();
+            int reward = result == BattleState.Won ? victoryReward : result == BattleState.Boarded ? BoardedReward : 0;
             if (record != null)
             {
                 var company = Company.Instance;
                 record.damage = Mathf.Clamp(record.MaxHull - Mathf.Max(1, Hull), 0, record.MaxHull - 1);
-                if (result == BattleState.Won && company != null) company.AddCredits(victoryReward);
+                if (reward > 0 && company != null) company.AddCredits(reward);
                 else company?.AddCredits(0); //Tells the screens something changed
             }
-            else if (result == BattleState.Won && Company.Instance != null) Company.Instance.AddCredits(victoryReward);
+            else if (reward > 0 && Company.Instance != null) Company.Instance.AddCredits(reward);
             //Cargo the boarders got away with comes off the Company's credits
             if (CargoLost > 0 && Company.Instance != null) Company.Instance.Spend(Mathf.Min(CargoLost, Company.Instance.Credits));
 
@@ -479,6 +482,7 @@ namespace Rambler.Crew.Battle
             {
                 case BattleState.Won: Log("The " + enemyName + " breaks apart. Victory!"); break;
                 case BattleState.Escaped: Log("Jump! We got away."); break;
+                case BattleState.Boarded: Log("The last of the " + enemyName + "'s crew is down. The ship is ours!"); break;
                 default: Log(Hull <= 0 ? "The ship is crippled." : "The squad is down."); break;
             }
             Changed?.Invoke();

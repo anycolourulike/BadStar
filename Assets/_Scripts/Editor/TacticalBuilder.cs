@@ -574,6 +574,13 @@ namespace Rambler.EditorTools
             BottomRight(jumpBar.transform.parent, new Vector2(-24, 16), new Vector2(340, 12));
             Set(so, "jumpBar", jumpBar);
 
+            //Dock and board, over Evade (only while their engines are down)
+            var board = Btn("Board", window, Hex("C2562BFF"), "BOARD THEM", 36, Vector2.zero, new Vector2(340, 96), out var boardLabel);
+            BottomRight(board, new Vector2(-24, 322), new Vector2(340, 96));
+            boardLabel.fontStyle = FontStyles.Bold;
+            Set(so, "boardButton", board);
+            board.gameObject.SetActive(false);
+
             var hint = Txt("Hint", window, "", 28, TextAlignmentOptions.BottomRight);
             BottomRight(hint, new Vector2(-388, 236), new Vector2(620, 80)); hint.color = Orange; hint.raycastTarget = false;
             Set(so, "hintText", hint);

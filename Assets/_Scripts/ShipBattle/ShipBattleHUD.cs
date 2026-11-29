@@ -19,6 +19,8 @@ namespace Rambler.Crew.Battle
         [SerializeField] Image[] stationChips = new Image[4];
         [SerializeField] TextMeshProUGUI[] stationTexts = new TextMeshProUGUI[4];
         [SerializeField] TextMeshProUGUI logText;
+        [Tooltip("Shown once the enemy's engines are down: docks and boards them.")]
+        [SerializeField] Button boardButton;
 
         [Header("End")]
         [SerializeField] GameObject endPanel;
@@ -34,6 +36,7 @@ namespace Rambler.Crew.Battle
             if (root != null) root.SetActive(false);
             if (endPanel != null) endPanel.SetActive(false);
             if (continueButton != null) continueButton.onClick.AddListener(() => { if (ShipBattle.Instance != null) ShipBattle.Instance.Leave(); });
+            if (boardButton != null) boardButton.onClick.AddListener(() => { if (ShipBattle.Instance != null) ShipBattle.Instance.StartBoarding(); });
         }
 
         void Update()
@@ -57,7 +60,10 @@ namespace Rambler.Crew.Battle
             Set(enemyText, b.EnemyName.ToUpperInvariant() + "   " + b.EnemyHull + " / " + b.EnemyMaxHull);
             if (enemyHullBar != null) enemyHullBar.fillAmount = (float)b.EnemyHull / Mathf.Max(1, b.EnemyMaxHull);
             int boarders = b.BoardersAlive;
-            Set(timersText, (b.EnemyWeaponsDown ? "Their guns are down" : "Volley in " + Mathf.CeilToInt(b.NextVolley) + "s") + "     " +
+            if (boardButton != null && boardButton.gameObject.activeSelf != b.CanBoard) boardButton.gameObject.SetActive(b.CanBoard);
+            if (b.Boarding) Set(timersText, "<color=#F29E33><b>BOARDING</b></color>   " + b.DefendersAlive + " of the " + b.EnemyName + "'s crew left" +
+                                            (b.BoardersAlive > 0 ? "     <color=#E64033>" + b.BoardersAlive + " boarders still aboard us!</color>" : ""));
+            else Set(timersText, (b.EnemyWeaponsDown ? "Their guns are down" : "Volley in " + Mathf.CeilToInt(b.NextVolley) + "s") + "     " +
                             (b.EnemyEnginesDown ? "No boarders coming" : "Boarders in " + Mathf.CeilToInt(b.NextBoarding) + "s") +
                             (boarders > 0 ? "     <color=#E64033>" + boarders + " aboard!</color>" : "") +
                             (b.Escaping ? "     Jump " + Mathf.RoundToInt(b.EscapeCharge * 100f) + "%" : "") +
@@ -95,6 +101,10 @@ namespace Rambler.Crew.Battle
                     case BattleState.Won:
                         Set(endTitle, "<color=#59CC73>VICTORY</color>");
                         Set(endBody, "The " + b.EnemyName + " is destroyed.\nReward: " + b.Reward.ToString("N0") + " credits." + CargoLine(b) + "\nHull " + b.Hull + " / " + b.MaxHull + ". Repairs at the Shipyard.");
+                        break;
+                    case BattleState.Boarded:
+                        Set(endTitle, "<color=#F29E33>BOARDED</color>");
+                        Set(endBody, "The " + b.EnemyName + "'s crew is down and the ship is ours.\nReward: " + b.BoardedReward.ToString("N0") + " credits (" + b.Plunder.ToString("N0") + " of it prize money and cargo)." + CargoLine(b) + "\nHull " + b.Hull + " / " + b.MaxHull + ".");
                         break;
                     case BattleState.Escaped:
                         Set(endTitle, "<color=#4CA6F2>ESCAPED</color>");

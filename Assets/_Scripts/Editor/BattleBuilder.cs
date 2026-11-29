@@ -56,9 +56,10 @@ namespace Rambler.EditorTools
             Debug.Log("[Company] Ship battle HUD and station screen built into " + PlayerCorePath + "; station consoles and Launch terminal in " + PrefabFolder + ".");
         }
 
-        //Just the Ship Systems screen in PlayerCore's HUD, leaving the station consoles alone
-        [MenuItem("Tools/Company/Rebuild Systems Screen")]
-        static void RebuildSystemsScreen()
+        //Just the battle screens in PlayerCore's HUD (bar, station, systems, weapons, navigation), leaving the
+        //station consoles alone
+        [MenuItem("Tools/Company/Rebuild Battle Screens")]
+        static void RebuildBattleScreens()
         {
             Load();
             var root = PrefabUtility.LoadPrefabContents(PlayerCorePath);
@@ -66,11 +67,15 @@ namespace Rambler.EditorTools
             {
                 Transform hud = Find(root.transform, "HUD");
                 if (hud == null) { Debug.LogError("[Company] No HUD in " + PlayerCorePath); return; }
+                BuildBattleHUD(hud);
+                BuildStationScreen(hud);
                 BuildSystemsScreen(hud);
+                TacticalBuilder.BuildWeaponsScreen(hud);
+                TacticalBuilder.BuildNavigationScreen(hud);
                 PrefabUtility.SaveAsPrefabAsset(root, PlayerCorePath);
             }
             finally { PrefabUtility.UnloadPrefabContents(root); }
-            Debug.Log("[Company] Ship Systems screen rebuilt in " + PlayerCorePath + ".");
+            Debug.Log("[Company] Battle screens rebuilt in " + PlayerCorePath + ".");
         }
 
         static RectTransform Holder(Transform hud, string name, int order)
@@ -127,6 +132,13 @@ namespace Rambler.EditorTools
             var log = Txt("Log", logBack.rectTransform, "", 26, TextAlignmentOptions.Center);
             Stretch(log.rectTransform); log.color = Orange; log.enableAutoSizing = true; log.fontSizeMax = 26; log.fontSizeMin = 18;
             Set(so, "logText", log);
+
+            //Dock and board, under the log (only while their engines are down)
+            var board = Btn("Board", root, Hex("C2562BFF"), "BOARD THEM", 40, Vector2.zero, new Vector2(460, 100), out var boardLabel);
+            TopCenter(board, new Vector2(0, -296), new Vector2(460, 100));
+            boardLabel.fontStyle = FontStyles.Bold;
+            Set(so, "boardButton", board);
+            board.gameObject.SetActive(false);
 
             var end = Img("EndPanel", root, WindowCol);
             Center(end, new Vector2(900, 540));
