@@ -35,7 +35,7 @@ namespace Rambler.Crew.Battle
         public static bool IsDrone(Launcher l) => l != null && (l.kind == WeaponKind.AttackDrone || l.kind == WeaponKind.DefenceDrone);
         public bool DroneOut(Launcher l) => drones.Exists(d => d.bay == l);
         public float DroneLeft(Launcher l) { var d = drones.Find(x => x.bay == l); return d != null ? d.left : 0f; }
-        public bool DronesWorking => Effect(Station.Weapons) > 0f;
+        public bool DronesWorking => IsOn(ShipSystem.Drones) && Effect(Station.Weapons) > 0f;
 
         //Chance a defence drone shot brings a rocket down
         public float DefenceChance(Launcher l) => Mathf.Clamp(l.accuracy + skillAccuracy * GunnerSkill, 0.05f, 0.95f);

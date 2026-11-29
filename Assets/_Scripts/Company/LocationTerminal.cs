@@ -29,21 +29,36 @@ namespace Rambler.Crew
         protected abstract bool HasScreen { get; }
         protected abstract bool ScreenOpen { get; }
         protected abstract void OpenScreen();
+        //No floating button: the screen opens on its own as the active player walks in (StationTerminal)
+        protected virtual bool UsesPrompt => true;
+
+        bool wasInRange;
 
         protected virtual void Start()
         {
             GetComponent<Collider>().isTrigger = true;
             playerSelector = FindObjectOfType<PlayerSelector>();
             cam = Camera.main;
-            if (prompt == null) BuildPrompt();
-            prompt.worldCamera = cam; //World space canvases need an event camera to receive taps
-            prompt.gameObject.SetActive(false);
-            if (openButton != null) openButton.onClick.AddListener(Open);
+            if (prompt == null && UsesPrompt) BuildPrompt();
+            if (prompt != null)
+            {
+                prompt.worldCamera = cam; //World space canvases need an event camera to receive taps
+                prompt.gameObject.SetActive(false);
+            }
+            if (openButton != null && UsesPrompt) openButton.onClick.AddListener(Open);
         }
 
         protected virtual void Update()
         {
-            bool show = ActivePlayerInRange() && !ScreenOpen;
+            bool inRange = ActivePlayerInRange();
+            if (!UsesPrompt)
+            {
+                //Opens once as they arrive; closing it keeps it closed until they step out and back in
+                if (inRange && !wasInRange && !ScreenOpen) Open();
+                wasInRange = inRange;
+                return;
+            }
+            bool show = inRange && !ScreenOpen;
             if (prompt.gameObject.activeSelf != show) prompt.gameObject.SetActive(show);
             if (show && cam != null) prompt.transform.rotation = cam.transform.rotation;
         }

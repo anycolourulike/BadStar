@@ -36,6 +36,24 @@ namespace Rambler.Crew.Battle
         [SerializeField] Button sendCrewButton;
         [SerializeField] TextMeshProUGUI actionText;
 
+        [System.Serializable]
+        public class BreakerRow
+        {
+            public Button button;
+            public Image fill;
+            public TextMeshProUGUI nameText;
+            public TextMeshProUGUI stateText;
+        }
+
+        [Header("Power (a breaker per system)")]
+        [SerializeField] GameObject roomPanel;
+        [SerializeField] GameObject powerPanel;
+        [SerializeField] Button roomsTab;
+        [SerializeField] Button powerTab;
+        [SerializeField] TextMeshProUGUI powerSummary;
+        [Tooltip("One per ShipBattle.AllSystems, in order.")]
+        [SerializeField] BreakerRow[] breakerRows = new BreakerRow[0];
+
         [Header("Camera")]
         [Tooltip("Turn of the view: -90 puts the ship's nose to the right.")]
         [SerializeField] float yaw = -90f;
@@ -49,6 +67,7 @@ namespace Rambler.Crew.Battle
         readonly List<RoomAlert> alerts = new List<RoomAlert>();
         SystemsRoomZone selected;
         ShipBattle hooked;
+        bool showPower = true;
         float timer;
 
         public bool IsOpen => window != null && window.activeSelf;
@@ -69,6 +88,13 @@ namespace Rambler.Crew.Battle
                 var who = Battle.SendCrew(r);
                 return who != null ? who.name + " is on the way." : "Nobody free to send.";
             }));
+            Wire(roomsTab, () => { showPower = false; Refresh(); });
+            Wire(powerTab, () => { showPower = true; Refresh(); });
+            for (int i = 0; i < breakerRows.Length && i < ShipBattle.AllSystems.Length; i++)
+            {
+                var sys = ShipBattle.AllSystems[i];
+                if (breakerRows[i] != null) Wire(breakerRows[i].button, () => { if (Battle != null) Battle.ToggleBreaker(sys); Refresh(); });
+            }
         }
 
         void OnDestroy()
@@ -250,6 +276,7 @@ namespace Rambler.Crew.Battle
             var b = Battle;
             if (b == null) return;
             DrawZones(b);
+            RefreshPower(b);
 
             bool systems = b.Effect(Station.Systems) > 0f;
             int fires = b.FireCount, aboard = b.BoardersAlive;
@@ -321,6 +348,52 @@ namespace Rambler.Crew.Battle
                 }
             }
             return sb.ToString();
+        }
+
+        // ---------- Power ----------
+
+        static readonly Color OnCol = new Color(0.16f, 0.42f, 0.24f, 0.95f), OffCol = new Color(0.16f, 0.2f, 0.26f, 0.95f),
+                              TripCol = new Color(0.6f, 0.14f, 0.1f, 0.95f), ResetCol = new Color(0.62f, 0.42f, 0.12f, 0.95f);
+
+        //The breaker list; with room features off it's the only panel
+        void RefreshPower(ShipBattle b)
+        {
+            bool rooms = b.RoomFeatures;
+            bool power = showPower || !rooms;
+            if (powerPanel != null) powerPanel.SetActive(power);
+            if (roomPanel != null) roomPanel.SetActive(!power);
+            if (roomsTab != null) { roomsTab.interactable = power; roomsTab.gameObject.SetActive(rooms); }
+            if (powerTab != null) { powerTab.interactable = !power; powerTab.gameObject.SetActive(rooms); }
+            if (!power) return;
+
+            Set(powerSummary, "Reactor " + b.AvailablePower + " pips, " + b.FreePips + " free. Engines shares the pips out.\n" +
+                              "<size=85%>Tap a breaker to switch it. A tripped one needs a " + Mathf.CeilToInt(b.BreakerResetSeconds) + "s reset; crew on Systems do it themselves.</size>");
+            for (int i = 0; i < breakerRows.Length && i < ShipBattle.AllSystems.Length; i++)
+            {
+                var row = breakerRows[i];
+                if (row == null) continue;
+                var sys = ShipBattle.AllSystems[i];
+                var state = b.Breaker(sys);
+                if (row.fill != null) row.fill.color = state == BreakerState.On ? OnCol : state == BreakerState.Off ? OffCol : state == BreakerState.Tripped ? TripCol : ResetCol;
+                Set(row.nameText, "<b>" + ShipBattle.SystemName(sys).ToUpperInvariant() + "</b>" + PipsNote(b, sys) + "\n<size=80%><color=#FFFFFFA6>" + ShipBattle.SystemRole(sys) + "</color></size>");
+                Set(row.stateText, state == BreakerState.On ? "<b>ON</b>" : state == BreakerState.Off ? "<b>OFF</b>" : state == BreakerState.Tripped ? "<b>TRIPPED</b>\n<size=75%>tap to reset</size>"
+                                   : "<b>RESET</b>\n<size=75%>" + Mathf.CeilToInt(b.ResetLeft(sys)) + "s</size>");
+                if (row.button != null) row.button.interactable = state != BreakerState.Resetting;
+            }
+        }
+
+        static string PipsNote(ShipBattle b, ShipSystem s)
+        {
+            int n;
+            switch (s)
+            {
+                case ShipSystem.Weapons: n = b.Pips(Station.Weapons); break;
+                case ShipSystem.Navigation: n = b.Pips(Station.Navigation); break;
+                case ShipSystem.Systems: n = b.Pips(Station.Systems); break;
+                case ShipSystem.Shields: n = b.ShieldPips; break;
+                default: return "";
+            }
+            return "  <size=85%>" + n + (n == 1 ? " pip" : " pips") + "</size>";
         }
 
         static void Set(TextMeshProUGUI t, string s) { if (t != null) t.text = s; }

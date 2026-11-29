@@ -148,9 +148,10 @@ namespace Rambler.Crew.Battle
             foreach (var s in order) while ((s != Station.Weapons || IsManned(Station.Weapons)) && pips[s] < maxPips && FreePips > 0) pips[s]++;
         }
 
-        //Vent rooms boarders (or a big fire) are in when none of the squad is; let the air back in once it's clear
+        //Reset tripped breakers; vent rooms boarders (or a big fire) are in when none of the squad is; let the air back in once it's clear
         void ThinkSystems()
         {
+            ThinkBreakers();
             if (!roomFeatures) return;
             foreach (var room in ShipRoom.All)
             {

@@ -176,6 +176,7 @@ namespace Rambler.Crew.Battle
             boardingTimer = firstBoarding;
             WeaponsStart();
             ShieldsStart();
+            BreakersStart();
             Log("The " + enemyName + " is closing in. Man the stations!");
         }
 
@@ -196,6 +197,7 @@ namespace Rambler.Crew.Battle
             WeaponsUpdate(dt);
             DronesUpdate(dt);
             ShieldsUpdate(dt);
+            BreakersUpdate(dt);
             if (State != BattleState.Fighting) return;
 
             //Engines: repairs
@@ -253,14 +255,14 @@ namespace Rambler.Crew.Battle
         //A station boarders have taken does nothing for us; one being fought over works at half.
         public float CrewFactor(Station s)
         {
-            if (damaged.Contains(s) || IsEmped(s)) return 0f;
+            if (damaged.Contains(s) || IsEmped(s) || !StationPowered(s)) return 0f;
             var t = Terminal(s);
             if (t != null && t.Hijacked) return 0f;
             if (t == null || t.Operator == null) return s == Station.Weapons ? 0f : unmannedFactor;
             return (0.6f + 0.08f * t.OperatorSkill) * (t.Contested ? 0.5f : 1f);
         }
 
-        //Crew times power: two pips is normal, four is double. Engines has no pips.
+        //Crew times power (a station behind a breaker that's off does nothing): two pips is normal, four is double. Engines has no pips.
         public float Effect(Station s)
         {
             float crew = CrewFactor(s);
@@ -386,6 +388,7 @@ namespace Rambler.Crew.Battle
                     msg += " The " + s + " station is damaged!";
                 }
             }
+            msg += TripBreakerFromHit();
             if (roomFeatures && UnityEngine.Random.value < breachChance && ShipRoom.All.Count > 0)
             {
                 var room = ShipRoom.All[UnityEngine.Random.Range(0, ShipRoom.All.Count)];

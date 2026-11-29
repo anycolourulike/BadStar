@@ -56,6 +56,23 @@ namespace Rambler.EditorTools
             Debug.Log("[Company] Ship battle HUD and station screen built into " + PlayerCorePath + "; station consoles and Launch terminal in " + PrefabFolder + ".");
         }
 
+        //Just the Ship Systems screen in PlayerCore's HUD, leaving the station consoles alone
+        [MenuItem("Tools/Company/Rebuild Systems Screen")]
+        static void RebuildSystemsScreen()
+        {
+            Load();
+            var root = PrefabUtility.LoadPrefabContents(PlayerCorePath);
+            try
+            {
+                Transform hud = Find(root.transform, "HUD");
+                if (hud == null) { Debug.LogError("[Company] No HUD in " + PlayerCorePath); return; }
+                BuildSystemsScreen(hud);
+                PrefabUtility.SaveAsPrefabAsset(root, PlayerCorePath);
+            }
+            finally { PrefabUtility.UnloadPrefabContents(root); }
+            Debug.Log("[Company] Ship Systems screen rebuilt in " + PlayerCorePath + ".");
+        }
+
         static RectTransform Holder(Transform hud, string name, int order)
         {
             var old = hud.Find(name);
@@ -262,10 +279,48 @@ namespace Rambler.EditorTools
             item.alertText.enableAutoSizing = true; item.alertText.fontSizeMax = 26; item.alertText.fontSizeMin = 16;
             Set(so, "zoneTemplate", item);
 
+            //Rooms / Power tabs over the right-hand column (hidden while room features are off)
+            for (int i = 0; i < 2; i++)
+            {
+                var tab = Btn(i == 0 ? "RoomsTab" : "PowerTab", window, TileCol, i == 0 ? "ROOMS" : "POWER", 30, Vector2.zero, new Vector2(266, 76), out _);
+                var tr = (RectTransform)tab.transform;
+                tr.anchorMin = tr.anchorMax = new Vector2(1, 1); tr.pivot = new Vector2(0, 1); tr.anchoredPosition = new Vector2(i == 0 ? -560f : -282f, -108f);
+                Set(so, i == 0 ? "roomsTab" : "powerTab", tab);
+            }
+
+            //The breakers, one row per system
+            var power = Img("PowerPanel", window, PanelCol).rectTransform;
+            power.anchorMin = new Vector2(1, 0); power.anchorMax = new Vector2(1, 1); power.pivot = new Vector2(1, 0.5f);
+            power.offsetMin = new Vector2(-560, 16); power.offsetMax = new Vector2(-16, -192);
+            Set(so, "powerPanel", power.gameObject);
+            var ptitle = Txt("Title", power, "POWER", 40, TextAlignmentOptions.MidlineLeft);
+            TopLeft(ptitle, new Vector2(24, -8), new Vector2(500, 56)); ptitle.fontStyle = FontStyles.Bold;
+            var rowsProp = so.FindProperty("breakerRows");
+            rowsProp.arraySize = ShipBattle.AllSystems.Length;
+            for (int i = 0; i < ShipBattle.AllSystems.Length; i++)
+            {
+                var btn = Btn("Breaker_" + ShipBattle.AllSystems[i], power, TileCol, "", 30, new Vector2(16, -70 - i * 112), new Vector2(512, 104), out var nameLabel);
+                nameLabel.alignment = TextAlignmentOptions.MidlineLeft; nameLabel.margin = new Vector4(20, 0, 130, 0);
+                nameLabel.fontSizeMax = 30; nameLabel.fontSizeMin = 20;
+                var state = Txt("State", (RectTransform)btn.transform, "ON", 30, TextAlignmentOptions.MidlineRight);
+                Stretch(state.rectTransform); state.margin = new Vector4(0, 0, 20, 0); state.raycastTarget = false;
+                var el = rowsProp.GetArrayElementAtIndex(i);
+                el.FindPropertyRelative("button").objectReferenceValue = btn;
+                el.FindPropertyRelative("fill").objectReferenceValue = btn.GetComponent<Image>();
+                el.FindPropertyRelative("nameText").objectReferenceValue = nameLabel;
+                el.FindPropertyRelative("stateText").objectReferenceValue = state;
+            }
+            var psum = Txt("Summary", power, "", 24, TextAlignmentOptions.TopLeft);
+            psum.rectTransform.anchorMin = new Vector2(0, 0); psum.rectTransform.anchorMax = new Vector2(1, 1);
+            psum.rectTransform.offsetMin = new Vector2(24, 12); psum.rectTransform.offsetMax = new Vector2(-24, -(70 + ShipBattle.AllSystems.Length * 112 + 8));
+            psum.enableAutoSizing = true; psum.fontSizeMax = 24; psum.fontSizeMin = 18; psum.color = Dim;
+            Set(so, "powerSummary", psum);
+
             //The selected room
             var panel = Img("RoomPanel", window, PanelCol).rectTransform;
             panel.anchorMin = new Vector2(1, 0); panel.anchorMax = new Vector2(1, 1); panel.pivot = new Vector2(1, 0.5f);
-            panel.offsetMin = new Vector2(-560, 16); panel.offsetMax = new Vector2(-16, -108);
+            panel.offsetMin = new Vector2(-560, 16); panel.offsetMax = new Vector2(-16, -192);
+            Set(so, "roomPanel", panel.gameObject);
             var roomTitle = Txt("Room", panel, "Tap a room", 40, TextAlignmentOptions.MidlineLeft);
             TopLeft(roomTitle, new Vector2(24, -12), new Vector2(500, 60)); roomTitle.fontStyle = FontStyles.Bold;
             Set(so, "roomTitle", roomTitle);

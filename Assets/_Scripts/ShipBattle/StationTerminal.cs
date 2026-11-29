@@ -9,7 +9,7 @@ namespace Rambler.Crew.Battle
     //One of the four stations aboard the player's ship. Whoever stands at it mans it (the active player first,
     //otherwise any of the squad standing there) and their skill sets how well it works: Piloting for Navigation,
     //Firearms for Weapons, Engineering for Engines and Ship Systems; a matching trait adds to it.
-    //  The active player at a station sets it by hand (tap the prompt for its screen; Ship Systems opens the ship map).
+    //  The active player at a station sets it by hand (its screen opens as they walk up to it; Ship Systems opens the ship view).
     //  Anyone else there runs it on their own (ShipBattle's station AI), and gets better with practice.
     //  An enemy standing at an unmanned station takes it over and uses it against the ship.
     //Prefab: Tools > Company > Build Ship Battle.
@@ -165,6 +165,8 @@ namespace Rambler.Crew.Battle
         //The operator's level in this station's skill, plus their trait's bonus (0 when unmanned)
         public int OperatorSkill => SkillOf(Operator);
 
+        //Stations have no floating button: walking up to one opens its screen
+        protected override bool UsesPrompt => false;
         protected override string DefaultLabel => station == Station.Systems ? "SYSTEMS" : station.ToString().ToUpperInvariant();
         protected override Color PromptColor => ColorFor(station);
         //Ship Systems opens the live top-down view of the ship (the older room map if that screen isn't built);

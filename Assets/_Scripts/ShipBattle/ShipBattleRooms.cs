@@ -91,7 +91,7 @@ namespace Rambler.Crew.Battle
             get
             {
                 if (!roomFeatures) return true;
-                if (damaged.Contains(Station.Systems) || IsEmped(Station.Systems) || Pips(Station.Systems) <= 0) return false;
+                if (damaged.Contains(Station.Systems) || IsEmped(Station.Systems) || !IsOn(ShipSystem.Systems) || Pips(Station.Systems) <= 0) return false;
                 var t = Terminal(Station.Systems);
                 return t == null || !t.Hijacked;
             }

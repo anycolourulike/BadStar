@@ -29,7 +29,7 @@ namespace Rambler.Crew.Battle
         public int ShieldPips => shieldPips;
         public int PipsPerLayer => pipsPerLayer;
         //The generator runs off Ship Systems: damaged, EMP'd or taken, it's down
-        public bool ShieldWorking => CrewFactor(Station.Systems) > 0f;
+        public bool ShieldWorking => IsOn(ShipSystem.Shields) && CrewFactor(Station.Systems) > 0f;
 
         public float EnemyShieldCharge { get; private set; }
         public int EnemyShieldLayers => Mathf.FloorToInt(EnemyShieldCharge + 0.0001f);

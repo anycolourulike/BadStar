@@ -79,7 +79,9 @@ namespace Rambler.Crew.Battle
                     stationChips[i].color = taken ? new Color(0.75f, 0.05f, 0.1f, 0.95f) : dmg ? new Color(0.5f, 0.12f, 0.1f, 0.95f) : who != null ? new Color(c.r * 0.55f, c.g * 0.55f, c.b * 0.55f, 0.95f) : new Color(0.1f, 0.13f, 0.17f, 0.9f);
                 }
                 //Who's on it, and whether it's you at the controls or them running it themselves
-                string line = taken ? "TAKEN BY BOARDERS" : dmg ? "DAMAGED" : who == null ? "empty" : who + (t.PlayerControlled ? " (you)" : " (AI)") + (t.Contested ? " FIGHTING" : "");
+                var sys = ShipBattle.SystemOf(s);
+                string off = sys.HasValue ? b.BreakerNote(sys.Value) : null;
+                string line = taken ? "TAKEN BY BOARDERS" : dmg ? "DAMAGED" : off != null ? off.ToUpperInvariant() : who == null ? "empty" : who + (t.PlayerControlled ? " (you)" : " (AI)") + (t.Contested ? " FIGHTING" : "");
                 if (i < stationTexts.Length)
                     Set(stationTexts[i], "<b>" + (s == Station.Systems ? "SYSTEMS" : s.ToString().ToUpperInvariant()) + "</b>  " + Mathf.RoundToInt(b.Effect(s) * 100f) + "%\n" + line);
             }
