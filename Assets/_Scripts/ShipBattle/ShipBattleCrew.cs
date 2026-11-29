@@ -438,6 +438,9 @@ namespace Rambler.Crew.Battle
 
         static void Send(GameObject unit, Rambler.Control.EnemyAI brain, Vector3 goal)
         {
+            //Broken morale: it's running (or charging) on its own, not raiding
+            var morale = unit != null ? unit.GetComponent<Rambler.Control.Morale>() : null;
+            if (morale != null && morale.IsBroken) return;
             if (brain != null && brain.isActiveAndEnabled)
             {
                 if (!brain.TargetVisible) brain.HearOf(goal);

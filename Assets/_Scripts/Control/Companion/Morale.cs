@@ -21,6 +21,9 @@ namespace Rambler.Control
     //A broken character can't be selected; if the one you're controlling breaks, control passes to a steady
     //squadmate (or, if there's none, you get it back when they calm down).
     //Added to every human squad member by PlayerSelector.AddPlayer.
+    //Enemies (tagged Enemy when it's added) work the same way from their side: their foes are the squad, their friends
+    //the other enemies near them, and their temperament is rolled when they spawn. While one is broken its EnemyAI is
+    //switched off and this drives it. ShipBattle adds it to boarders and the crew of a ship you board.
     [DisallowMultipleComponent]
     public class Morale : MonoBehaviour
     {
@@ -28,6 +31,8 @@ namespace Rambler.Control
 
         [Tooltip("Used when the character has no CharacterDefinition (e.g. Rambler).")]
         [SerializeField] Temperament temperament = Temperament.Berserker;
+        [Tooltip("Enemies: the chance one rolls Coward when it spawns (Berserker otherwise).")]
+        [Range(0f, 1f)] [SerializeField] float enemyCowardChance = 0.6f;
 
         [Header("Losses")]
         [Tooltip("Morale lost for losing all of their health (a quarter of it costs a quarter of this).")]
@@ -68,6 +73,13 @@ namespace Rambler.Control
 
         Health health;
         CompanionBrain brain;
+        EnemyAI enemyBrain;
+        Fighter fighter;
+        Rambler.Movement.Mover mover;
+        NavMeshAgent agent;
+        bool enemySide;
+        readonly HashSet<GameObject> friendsAround = new HashSet<GameObject>();
+        readonly List<GameObject> friendsLost = new List<GameObject>();
         CoverUser cover;
         PlayerSelector selector;
         PlayerController controller;
@@ -86,10 +98,16 @@ namespace Rambler.Control
             brain = GetComponent<CompanionBrain>();
             cover = GetComponent<CoverUser>();
             controller = GetComponent<PlayerController>();
-            //The character's own temperament, from their record
+            enemyBrain = GetComponent<EnemyAI>();
+            fighter = GetComponent<Fighter>();
+            mover = GetComponent<Rambler.Movement.Mover>();
+            agent = GetComponent<NavMeshAgent>();
+            enemySide = CompareTag("Enemy");
+            //The character's own temperament, from their record; an enemy's is rolled
             var roster = GetComponent<Rambler.Crew.RosterMember>();
             var def = roster != null && roster.Record != null ? roster.Record.Definition : null;
             if (def != null) temperament = def.Temperament;
+            else if (enemySide) temperament = UnityEngine.Random.value < enemyCowardChance ? Temperament.Coward : Temperament.Berserker;
         }
 
         void OnEnable()
@@ -120,7 +138,7 @@ namespace Rambler.Control
 
         void OnSquadDeath(GameObject who)
         {
-            if (who == null || who == gameObject || Dead) return;
+            if (enemySide || who == null || who == gameObject || Dead) return;
             if (Vector3.Distance(who.transform.position, transform.position) <= squadmateDownRange) Lose(squadmateDownLoss);
         }
 
@@ -138,7 +156,7 @@ namespace Rambler.Control
                 if (label != null) label.gameObject.SetActive(false);
                 return;
             }
-            if (selector == null) selector = FindObjectOfType<PlayerSelector>();
+            if (selector == null && !enemySide) selector = FindObjectOfType<PlayerSelector>();
             if (Time.time >= nextLook) { nextLook = Time.time + 0.5f; Look(); }
 
             float dt = Time.deltaTime;
@@ -188,6 +206,8 @@ namespace Rambler.Control
                 else if (controller != null && controller.enabled) { controller.enabled = false; controllerTakenAway = true; }
             }
             if (brain != null) { brain.HoldFire(); if (cover != null) cover.GiveUpHeading(); }
+            //An enemy's own brain stands aside while this drives it
+            if (enemySide && enemyBrain != null) enemyBrain.enabled = false;
             nextThink = 0f;
             StateChanged?.Invoke(this);
         }
@@ -208,51 +228,100 @@ namespace Rambler.Control
                 controllerTakenAway = false;
                 if (controller != null && selector != null && selector.activePlayer == gameObject) controller.enabled = true;
             }
+            if (enemySide)
+            {
+                CeaseFire();
+                Halt();
+                if (enemyBrain != null) enemyBrain.enabled = true;
+            }
             StateChanged?.Invoke(this);
         }
 
         void ActBroken()
         {
-            if (brain == null) return;
+            if (brain == null && !enemySide) return;
             if (temperament == Temperament.Berserker)
             {
-                if (nearestEnemy == null) { brain.HoldFire(); brain.Stop(); return; }
+                if (nearestEnemy == null) { CeaseFire(); Halt(); return; }
                 //Straight at them; opens up once they're in view and in range (the Fighter stops to shoot)
-                bool inView = brain.HasLineOfSight(nearestEnemy) && nearestEnemyDist <= brain.AttackRange;
-                if (inView) brain.Shoot(nearestEnemy);
-                else { brain.HoldFire(); brain.MoveTo(nearestEnemy.transform.position, 1f); }
+                bool inView = Sees(nearestEnemy) && nearestEnemyDist <= AttackRange;
+                if (inView) Fire(nearestEnemy);
+                else { CeaseFire(); Go(nearestEnemy.transform.position); }
                 return;
             }
             //Coward: away from the enemies, as far as they can get. Sticks with a bolt-hole until it's reached (or
             //an enemy gets closer to it than they are), so they don't dither between two
-            brain.HoldFire();
-            if (enemiesNear.Count == 0) { brain.Stop(); hasBoltHole = false; return; }
+            CeaseFire();
+            if (enemiesNear.Count == 0) { Halt(); hasBoltHole = false; return; }
             if (hasBoltHole)
             {
                 bool reached = (transform.position - boltHole).sqrMagnitude < 1.5f;
                 bool spoiled = DistanceToEnemies(boltHole) < DistanceToEnemies(transform.position);
-                if (!reached && !spoiled) { brain.MoveTo(boltHole, 1f); return; }
+                if (!reached && !spoiled) { Go(boltHole); return; }
                 hasBoltHole = false;
-                if (reached && !spoiled) { brain.Stop(); return; }
+                if (reached && !spoiled) { Halt(); return; }
             }
             Vector3 best = transform.position;
             float bestScore = DistanceToEnemies(transform.position);
-            for (int i = 0; i < 12; i++)
+            for (int i = 0; i < 24; i++)
             {
                 float a = i * Mathf.PI * 2f / 12f;
-                var p = transform.position + new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a)) * 12f;
+                var p = transform.position + new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a)) * (i < 12 ? 12f : 6f);
                 if (!NavMesh.SamplePosition(p, out var hit, 3f, NavMesh.AllAreas)) continue;
+                if (confined && !confine.Contains(hit.position + Vector3.up)) continue;
                 var path = new NavMeshPath();
                 if (!NavMesh.CalculatePath(transform.position, hit.position, NavMesh.AllAreas, path) || path.status != NavMeshPathStatus.PathComplete) continue;
                 float score = DistanceToEnemies(hit.position);
                 if (score > bestScore) { bestScore = score; best = hit.position; }
             }
             if (best != transform.position) { boltHole = best; hasBoltHole = true; }
-            brain.MoveTo(best, 1f);
+            Go(best);
         }
+
+        // ---------- Hands (the companion brain's, or straight to the Mover and Fighter for an enemy) ----------
+
+        void Go(Vector3 p)
+        {
+            if (brain != null) { brain.MoveTo(p, 1f); return; }
+            if (agent == null || !agent.enabled || !agent.isOnNavMesh) return;
+            agent.isStopped = false;
+            if (mover != null) mover.StartMoveAction(p, 1f);
+            else agent.SetDestination(p);
+        }
+
+        void Halt()
+        {
+            if (brain != null) { brain.Stop(); return; }
+            if (agent != null && agent.enabled && agent.isOnNavMesh) agent.isStopped = true;
+        }
+
+        void Fire(GameObject target)
+        {
+            if (brain != null) { brain.Shoot(target); return; }
+            if (fighter == null || target == null || fighter.EnemyPos == target.transform) return;
+            fighter.TargetCap = target.GetComponent<CapsuleCollider>();
+            fighter.CombatTarget = target.GetComponent<CombatTarget>();
+            fighter.Attack(target);
+        }
+
+        void CeaseFire()
+        {
+            if (brain != null) { brain.HoldFire(); return; }
+            if (fighter != null && fighter.EnemyPos != null) fighter.CancelTarget();
+        }
+
+        bool Sees(GameObject other) =>
+            !Physics.Linecast(transform.position + Vector3.up * 1.5f, other.transform.position + Vector3.up * 1.2f, sightBlockers, QueryTriggerInteraction.Ignore);
+
+        float AttackRange => brain != null ? brain.AttackRange : fighter != null && fighter.AttackRange > 0f ? fighter.AttackRange : 12f;
 
         Vector3 boltHole;
         bool hasBoltHole;
+        Bounds confine;
+        bool confined;
+
+        //A coward only runs to places inside this (e.g. the crew of a docked ship stay aboard it)
+        public void ConfineTo(Bounds area) { confine = area; confined = true; }
 
         float DistanceToEnemies(Vector3 p)
         {
@@ -270,7 +339,7 @@ namespace Rambler.Control
             nearestEnemy = null;
             nearestEnemyDist = float.MaxValue;
             var eye = transform.position + Vector3.up * 1.5f;
-            foreach (var e in GameObject.FindGameObjectsWithTag("Enemy"))
+            foreach (var e in Foes())
             {
                 if (e == null || !e.activeInHierarchy) continue;
                 var h = e.GetComponent<Health>();
@@ -283,25 +352,62 @@ namespace Rambler.Control
                     enemiesInSight++;
             }
             friendsNear = 1;
-            if (selector != null)
-                foreach (var p in selector.players)
+            foreach (var p in Friends())
+            {
+                if (Vector3.Distance(p.transform.position, transform.position) <= friendRange) friendsNear++;
+            }
+            //Enemies don't get the squad's death news: they notice a friend near them go down
+            if (enemySide)
+            {
+                friendsLost.Clear();
+                foreach (var f in friendsAround)
                 {
-                    if (p == null || p == gameObject) continue;
-                    var h = p.GetComponent<Health>();
-                    if (h != null && h.IsDead()) continue;
-                    if (Vector3.Distance(p.transform.position, transform.position) <= friendRange) friendsNear++;
+                    if (f == null) continue;
+                    var h = f.GetComponent<Health>();
+                    if (h != null && h.IsDead()) friendsLost.Add(f);
                 }
+                foreach (var f in friendsLost) { friendsAround.Remove(f); Lose(squadmateDownLoss); }
+                friendsAround.RemoveWhere(f => f == null || Vector3.Distance(f.transform.position, transform.position) > squadmateDownRange);
+                foreach (var p in Friends())
+                    if (Vector3.Distance(p.transform.position, transform.position) <= squadmateDownRange) friendsAround.Add(p);
+            }
         }
 
-        bool BuddyNear()
+        static readonly string[] SquadTags = { "Player", "Companion" };
+
+        //Who they're fighting
+        IEnumerable<GameObject> Foes()
         {
-            if (selector == null) return false;
+            if (!enemySide) { foreach (var e in GameObject.FindGameObjectsWithTag("Enemy")) yield return e; yield break; }
+            foreach (var tag in SquadTags) foreach (var e in GameObject.FindGameObjectsWithTag(tag)) yield return e;
+        }
+
+        //Their side, alive, not counting themselves
+        IEnumerable<GameObject> Friends()
+        {
+            if (enemySide)
+            {
+                foreach (var e in GameObject.FindGameObjectsWithTag("Enemy"))
+                {
+                    if (e == null || e == gameObject || !e.activeInHierarchy) continue;
+                    var h = e.GetComponent<Health>();
+                    if (h == null || !h.IsDead()) yield return e;
+                }
+                yield break;
+            }
+            if (selector == null) yield break;
             foreach (var p in selector.players)
             {
                 if (p == null || p == gameObject) continue;
                 var h = p.GetComponent<Health>();
-                if ((h == null || !h.IsDead()) && Vector3.Distance(p.transform.position, transform.position) <= buddyRange) return true;
+                if (h == null || !h.IsDead()) yield return p;
             }
+        }
+
+        bool BuddyNear()
+        {
+            foreach (var p in Friends())
+                if (Vector3.Distance(p.transform.position, transform.position) <= buddyRange) return true;
             return false;
         }
 
@@ -309,7 +415,8 @@ namespace Rambler.Control
 
         void ShowLabel()
         {
-            bool show = State != MoraleState.Steady;
+            //Enemies only show it when they crack
+            bool show = enemySide ? IsBroken : State != MoraleState.Steady;
             if (!show) { if (label != null && label.gameObject.activeSelf) label.gameObject.SetActive(false); return; }
             if (label == null)
             {
