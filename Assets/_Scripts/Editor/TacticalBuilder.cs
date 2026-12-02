@@ -140,10 +140,10 @@ namespace Rambler.EditorTools
             //The Titan surface: a big floor with the contour map, glowing faintly so it reads even away from the lights
             var tex = AssetDatabase.LoadAssetAtPath<Texture2D>(MapTexture);
             var importer = AssetImporter.GetAtPath(MapTexture) as TextureImporter;
-            //Mirrored tiling hides the seams (the map isn't a seamless tile)
-            if (importer != null && (importer.wrapMode != TextureWrapMode.Mirror || importer.maxTextureSize < 4096))
+            //The topographic map is a seamless tile (D:\BadStar\Tactical\titan_topo.py), so plain repeat - mirroring would show reflections
+            if (importer != null && (importer.wrapMode != TextureWrapMode.Repeat || importer.maxTextureSize < 4096))
             {
-                importer.wrapMode = TextureWrapMode.Mirror; importer.maxTextureSize = 4096; importer.SaveAndReimport();
+                importer.wrapMode = TextureWrapMode.Repeat; importer.maxTextureSize = 4096; importer.SaveAndReimport();
             }
             var groundMat = Mat(MatFolder + "/TitanSurface.mat", urp, new Color(0.75f, 0.75f, 0.75f), Color.black);
             groundMat.SetTexture("_BaseMap", tex);
