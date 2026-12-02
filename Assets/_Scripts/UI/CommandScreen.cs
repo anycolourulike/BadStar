@@ -136,7 +136,8 @@ namespace Rambler.UI
             SetUpCamera();
             FrameSquad();
             stations.Clear();
-            stations.AddRange(FindObjectsOfType<Rambler.Crew.Battle.StationTerminal>());
+            //A shared console (the bridge: Navigation and Weapons) is one station here, through its first terminal
+            foreach (var st in FindObjectsOfType<Rambler.Crew.Battle.StationTerminal>()) if (!st.IsSecondary) stations.Add(st);
             if (stationsButton != null) stationsButton.gameObject.SetActive(stations.Count > 0);
             GatherPois();
             RefreshEnemies();

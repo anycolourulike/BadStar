@@ -13,6 +13,8 @@ namespace Rambler.Crew.Battle
     //  Anyone else there runs it on their own (ShipBattle's station AI), and gets better with practice.
     //  An enemy standing at an unmanned station takes it over and uses it against the ship.
     //Prefab: Tools > Company > Build Ship Battle.
+    //Shared console: several StationTerminals on one object (the bridge console runs Navigation and Weapons) share its
+    //trigger and operator. The first one shows a floating button per station; the screens switch with tabs (BridgeTabs).
     public class StationTerminal : LocationTerminal
     {
         [SerializeField] Station station = Station.Navigation;
@@ -27,8 +29,17 @@ namespace Rambler.Crew.Battle
         public bool Hijacked => Intruder != null && Operator == null;
         //Fought over: an enemy and one of the squad are both at it
         public bool Contested => Intruder != null && Operator != null;
-        //Set by hand: the active player is the one at it
-        public bool PlayerControlled { get { var op = Operator; return op != null && op == ActivePlayer; } }
+        //The active player is the one at it
+        public bool PlayerAtStation { get { var op = Operator; return op != null && op == ActivePlayer; } }
+        //Set by hand: the active player is at it. On a shared console the second station (Weapons) only counts while
+        //its screen is open, so the player's character keeps the guns firing on their own while they steer.
+        public bool PlayerControlled => PlayerAtStation && (!IsSecondary || OwnScreenOpen);
+
+        //Every station on this console, the primary first
+        StationTerminal[] console;
+        StationTerminal[] Console => console ??= GetComponents<StationTerminal>();
+        public bool IsShared => Console.Length > 1;
+        public bool IsSecondary => Console[0] != this;
 
         Collider area;
         float scanTimer;
@@ -38,6 +49,32 @@ namespace Rambler.Crew.Battle
         {
             base.Start();
             area = GetComponent<Collider>();
+            if (UsesPrompt && prompt != null && openButton != null) BuildChoice();
+        }
+
+        //The shared console's floating prompt: one button per station, stacked, each opening its own screen
+        void BuildChoice()
+        {
+            var canvas = (RectTransform)prompt.transform;
+            float w = canvas.sizeDelta.x, h = canvas.sizeDelta.y, gap = 14f;
+            int n = Console.Length;
+            float total = n * h + (n - 1) * gap;
+            canvas.sizeDelta = new Vector2(w, total);
+            //Grow upwards so the buttons stay clear of the console
+            prompt.transform.localPosition += Vector3.up * (total - h) * 0.5f * prompt.transform.localScale.y;
+            for (int i = 0; i < n; i++)
+            {
+                var t = Console[i];
+                var b = i == 0 ? openButton : Instantiate(openButton, canvas);
+                b.name = "Open " + t.station;
+                var rt = (RectTransform)b.transform;
+                rt.anchorMin = new Vector2(0, 1); rt.anchorMax = new Vector2(1, 1); rt.pivot = new Vector2(0.5f, 1);
+                rt.anchoredPosition = new Vector2(0, -i * (h + gap)); rt.sizeDelta = new Vector2(0, h);
+                if (b.targetGraphic != null) b.targetGraphic.color = ColorFor(t.station);
+                var text = b.GetComponentInChildren<TMPro.TextMeshProUGUI>();
+                if (text != null) text.text = t.DefaultLabel;
+                if (i > 0) { b.onClick.RemoveAllListeners(); b.onClick.AddListener(t.Open); }
+            }
         }
 
         protected override void Update()
@@ -110,7 +147,7 @@ namespace Rambler.Crew.Battle
             }
         }
 
-        public string DisplayName => station == Station.Systems ? "Systems" : station.ToString();
+        public string DisplayName => station == Station.Systems ? "Systems" : IsShared && !IsSecondary ? station + " & " + Console[1].station : station.ToString();
 
         public SkillDefinition Skill
         {
@@ -165,8 +202,10 @@ namespace Rambler.Crew.Battle
         //The operator's level in this station's skill, plus their trait's bonus (0 when unmanned)
         public int OperatorSkill => SkillOf(Operator);
 
-        //Stations have no floating button: walking up to one opens its screen
-        protected override bool UsesPrompt => false;
+        //Stations have no floating button: walking up to one opens its screen. A shared console shows a button per
+        //station instead (on its first terminal) and opens nothing by itself.
+        protected override bool UsesPrompt => IsShared && !IsSecondary;
+        protected override bool AutoOpens => !IsShared;
         protected override string DefaultLabel => station == Station.Systems ? "SYSTEMS" : station.ToString().ToUpperInvariant();
         protected override Color PromptColor => ColorFor(station);
         //Ship Systems opens the live top-down view of the ship (the older room map if that screen isn't built);
@@ -175,7 +214,17 @@ namespace Rambler.Crew.Battle
         bool UsesWeaponsScreen => station == Station.Weapons && WeaponsScreen.Find() != null && Tactical;
         bool UsesNavigationScreen => station == Station.Navigation && NavigationScreen.Find() != null && Tactical;
         protected override bool HasScreen => station == Station.Systems ? SystemsScreen.Find() != null || Map != null : UsesWeaponsScreen || UsesNavigationScreen || StationScreen.Find() != null;
-        protected override bool ScreenOpen => station == Station.Systems
+        //The shared console's prompt hides while any of its screens is open
+        protected override bool ScreenOpen
+        {
+            get
+            {
+                if (!IsShared) return OwnScreenOpen;
+                foreach (var t in Console) if (t.OwnScreenOpen) return true;
+                return false;
+            }
+        }
+        bool OwnScreenOpen => station == Station.Systems
             ? (SystemsScreen.Find() != null ? SystemsScreen.Find().IsOpen : Map != null && Map.IsOpen)
             : UsesWeaponsScreen ? WeaponsScreen.Find().IsOpen
             : UsesNavigationScreen ? NavigationScreen.Find().IsOpen

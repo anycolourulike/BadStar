@@ -411,8 +411,50 @@ namespace Rambler.EditorTools
                 var so = new SerializedObject(t);
                 so.FindProperty("station").enumValueIndex = (int)s;
                 so.ApplyModifiedPropertiesWithoutUndo();
+                //The bridge console: Navigation's console runs Weapons too (the Weapons console isn't placed)
+                if (s == Station.Navigation) AddWeaponsTerminal(root);
                 return t;
             });
+        }
+
+        //A second StationTerminal on the console, sharing its trigger and operator (added after the Navigation one, so Navigation stays first)
+        static void AddWeaponsTerminal(GameObject root)
+        {
+            foreach (var t in root.GetComponents<StationTerminal>()) if (t.Station == Station.Weapons) return;
+            var w = root.AddComponent<StationTerminal>();
+            var so = new SerializedObject(w);
+            so.FindProperty("station").enumValueIndex = (int)Station.Weapons;
+            so.FindProperty("label").stringValue = "WEAPONS";
+            so.FindProperty("promptOffset").vector3Value = new Vector3(0, 2.1f, 0);
+            so.ApplyModifiedPropertiesWithoutUndo();
+        }
+
+        //Turns the Navigation console into the bridge console (Navigation + Weapons) and removes the Weapons console
+        //from the open scene. Save the scene afterwards.
+        [MenuItem("Tools/Company/Combine Navigation + Weapons Console")]
+        static void CombineNavigationWeapons()
+        {
+            string path = StationPath(Station.Navigation);
+            if (AssetDatabase.LoadAssetAtPath<GameObject>(path) == null) { Debug.LogWarning("[Company] No " + path + ". Run Build Ship Battle first."); return; }
+            var root = PrefabUtility.LoadPrefabContents(path);
+            try
+            {
+                AddWeaponsTerminal(root);
+                PrefabUtility.SaveAsPrefabAsset(root, path);
+            }
+            finally { PrefabUtility.UnloadPrefabContents(root); }
+
+            int removed = 0;
+            foreach (var t in Object.FindObjectsOfType<StationTerminal>(true))
+            {
+                if (t == null || t.Station != Station.Weapons || t.GetComponents<StationTerminal>().Length > 1) continue;
+                var go = PrefabUtility.GetOutermostPrefabInstanceRoot(t.gameObject);
+                if (go == null || go.GetComponent<StationTerminal>() == null) go = t.gameObject; //Only ever the console itself
+                Undo.DestroyObjectImmediate(go);
+                removed++;
+            }
+            if (removed > 0) EditorSceneManager.MarkSceneDirty(SceneManager.GetActiveScene());
+            Debug.Log("[Company] Navigation console now runs Weapons too. Removed " + removed + " Weapons console(s) from the open scene" + (removed > 0 ? ": save the scene." : "."));
         }
 
         static void LaunchPrefab()
@@ -570,6 +612,7 @@ namespace Rambler.EditorTools
             var stations = new GameObject("SB_Stations").transform;
             foreach (Station s in System.Enum.GetValues(typeof(Station)))
             {
+                if (s == Station.Weapons) continue; //Run from the Navigation (bridge) console
                 var anchor = ship.transform.Find("Station Anchors/" + s);
                 if (anchor != null) PlaceStation(stations, s, anchor.position, anchor.eulerAngles.y);
             }

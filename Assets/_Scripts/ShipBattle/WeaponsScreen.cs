@@ -101,13 +101,14 @@ namespace Rambler.Crew.Battle
         public void Open()
         {
             var b = Battle;
-            if (window == null || b == null || !b.IsPlayerControlled(Station.Weapons)) return;
+            if (window == null || b == null || !b.IsPlayerAt(Station.Weapons)) return;
             window.SetActive(true);
             if (targetPanel != null) targetPanel.SetActive(false);
             if (optionsPanel != null) optionsPanel.SetActive(false);
             SetUpMapCamera();
             Hint(b.HasTacticalMap ? "Tap the enemy's light to target it." : "No tactical map in this scene.");
             Refresh();
+            BridgeTabs.Show(closeButton, headerText, Station.Weapons);
         }
 
         public void Close()
@@ -120,7 +121,7 @@ namespace Rambler.Crew.Battle
         {
             if (!IsOpen) return;
             var b = Battle;
-            if (b == null || b.State != BattleState.Fighting || !b.IsPlayerControlled(Station.Weapons)) { Close(); return; }
+            if (b == null || b.State != BattleState.Fighting || !b.IsPlayerAt(Station.Weapons)) { Close(); return; }
             timer += Time.unscaledDeltaTime;
             if (timer < 0.15f) return;
             timer = 0f;

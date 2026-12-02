@@ -55,6 +55,8 @@ namespace Rambler.Crew.Battle
 
         public bool IsHijacked(Station s) { var t = Terminal(s); return t != null && t.Hijacked; }
         public bool IsPlayerControlled(Station s) { var t = Terminal(s); return t != null && t.PlayerControlled; }
+        //The active player stands at the station (on a shared console, whether or not that station's screen is open)
+        public bool IsPlayerAt(Station s) { var t = Terminal(s); return t != null && t.PlayerAtStation; }
 
         void CrewUpdate(float dt)
         {

@@ -31,6 +31,8 @@ namespace Rambler.Crew
         protected abstract void OpenScreen();
         //No floating button: the screen opens on its own as the active player walks in (StationTerminal)
         protected virtual bool UsesPrompt => true;
+        //Without a prompt: whether walking in opens the screen (false = something else opens it, e.g. a shared console's other button)
+        protected virtual bool AutoOpens => true;
 
         bool wasInRange;
 
@@ -54,7 +56,7 @@ namespace Rambler.Crew
             if (!UsesPrompt)
             {
                 //Opens once as they arrive; closing it keeps it closed until they step out and back in
-                if (inRange && !wasInRange && !ScreenOpen) Open();
+                if (AutoOpens && inRange && !wasInRange && !ScreenOpen) Open();
                 wasInRange = inRange;
                 return;
             }

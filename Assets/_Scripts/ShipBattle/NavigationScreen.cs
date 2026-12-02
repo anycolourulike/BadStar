@@ -100,11 +100,12 @@ namespace Rambler.Crew.Battle
         public void Open()
         {
             var b = Battle;
-            if (window == null || b == null || !b.IsPlayerControlled(Station.Navigation)) return;
+            if (window == null || b == null || !b.IsPlayerAt(Station.Navigation)) return;
             window.SetActive(true);
             SetUpMapCamera();
             Hint(b.HasTacticalMap ? "Tap the map to set a course, or pick one below." : "No tactical map in this scene.");
             Refresh();
+            BridgeTabs.Show(closeButton, headerText, Station.Navigation);
         }
 
         public void Close()
@@ -117,7 +118,7 @@ namespace Rambler.Crew.Battle
         {
             if (!IsOpen) return;
             var b = Battle;
-            if (b == null || b.State != BattleState.Fighting || !b.IsPlayerControlled(Station.Navigation)) { Close(); return; }
+            if (b == null || b.State != BattleState.Fighting || !b.IsPlayerAt(Station.Navigation)) { Close(); return; }
             if (flash > 0f) flash -= Time.unscaledDeltaTime;
             timer += Time.unscaledDeltaTime;
             if (timer < 0.12f) return;
