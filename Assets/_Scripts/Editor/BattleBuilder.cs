@@ -429,34 +429,6 @@ namespace Rambler.EditorTools
             so.ApplyModifiedPropertiesWithoutUndo();
         }
 
-        //Turns the Navigation console into the bridge console (Navigation + Weapons) and removes the Weapons console
-        //from the open scene. Save the scene afterwards.
-        [MenuItem("Tools/Company/Combine Navigation + Weapons Console")]
-        static void CombineNavigationWeapons()
-        {
-            string path = StationPath(Station.Navigation);
-            if (AssetDatabase.LoadAssetAtPath<GameObject>(path) == null) { Debug.LogWarning("[Company] No " + path + ". Run Build Ship Battle first."); return; }
-            var root = PrefabUtility.LoadPrefabContents(path);
-            try
-            {
-                AddWeaponsTerminal(root);
-                PrefabUtility.SaveAsPrefabAsset(root, path);
-            }
-            finally { PrefabUtility.UnloadPrefabContents(root); }
-
-            int removed = 0;
-            foreach (var t in Object.FindObjectsOfType<StationTerminal>(true))
-            {
-                if (t == null || t.Station != Station.Weapons || t.GetComponents<StationTerminal>().Length > 1) continue;
-                var go = PrefabUtility.GetOutermostPrefabInstanceRoot(t.gameObject);
-                if (go == null || go.GetComponent<StationTerminal>() == null) go = t.gameObject; //Only ever the console itself
-                Undo.DestroyObjectImmediate(go);
-                removed++;
-            }
-            if (removed > 0) EditorSceneManager.MarkSceneDirty(SceneManager.GetActiveScene());
-            Debug.Log("[Company] Navigation console now runs Weapons too. Removed " + removed + " Weapons console(s) from the open scene" + (removed > 0 ? ": save the scene." : "."));
-        }
-
         static void LaunchPrefab()
         {
             Console("LaunchTerminal", LaunchPath, "LAUNCH", Hex("E64D40FF"), root => root.AddComponent<LaunchTerminal>());
