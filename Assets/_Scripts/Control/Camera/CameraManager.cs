@@ -5,6 +5,7 @@ using Cinemachine;
 using Rambler.Control;
 
 //One camera that follows the active player and orbits 360 degrees around them.
+//A CameraBounds box in the level keeps the joystick slide from carrying the view away from what matters (the ship in ShipBattle).
 //The HUD arrows (CameraRotateButton) rotate it; the centre joystick (CameraJoystick) slides it across the map (sideways and up/down the screen)
 //at the same height, and a tap on the joystick brings it back to the active player.
 //Runs before the Cinemachine brain so the pivot has moved before the camera is placed this frame.
@@ -82,6 +83,13 @@ public class CameraManager : MonoBehaviour
             Vector3 forward = heading * Vector3.back;  //Screen up on the ground (the way the camera faces)
             Vector3 move = right * panInput.x + forward * panInput.y;
             targetPan = Vector3.ClampMagnitude(targetPan + move * (panSpeed * Time.unscaledDeltaTime), maxPan);
+        }
+        //Keep the slid view inside the level's camera bounds (e.g. over the ship). A player standing outside every box
+        //isn't held back, so the camera still follows them.
+        if (followTarget != null && CameraBounds.Any && CameraBounds.Contains(followTarget.position))
+        {
+            Vector3 focus = CameraBounds.Clamp(followTarget.position + targetPan);
+            targetPan = new Vector3(focus.x - followTarget.position.x, 0f, focus.z - followTarget.position.z);
         }
         currentPan = Vector3.Lerp(currentPan, targetPan, smoothing * Time.unscaledDeltaTime);
         if (followTarget != null) pivot.position = followTarget.position + currentPan;

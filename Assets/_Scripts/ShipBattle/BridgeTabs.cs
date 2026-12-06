@@ -4,22 +4,23 @@ using TMPro;
 
 namespace Rambler.Crew.Battle
 {
-    //The two sides of the Command station's screen
-    public enum CommandTab { Navigation, Weapons }
+    //The sides of the Command station's screen (Status is the battle bar: hulls, timers, station chips; ShipBattleHUD)
+    public enum CommandTab { Navigation, Weapons, Status }
 
-    //The NAVIGATION | WEAPONS tabs in the header of the Command station's two screens. Tapping the other tab closes
+    //The NAVIGATION | WEAPONS | STATUS tabs in the header of the Command station's screens. Tapping the other tab closes
     //this screen and opens that one, so the two read as one Command screen. Built at runtime into the screen's
     //header, left of the close button.
     public static class BridgeTabs
     {
-        static readonly CommandTab[] Tabs = { CommandTab.Navigation, CommandTab.Weapons };
+        static readonly CommandTab[] Tabs = { CommandTab.Navigation, CommandTab.Weapons, CommandTab.Status };
+        public static readonly Color StatusColor = new Color(0.85f, 0.62f, 0.2f);
         static readonly Color Unlit = new Color(0.16f, 0.24f, 0.32f, 0.92f);
         const float TabWidth = 230f, TabHeight = 68f, Gap = 10f, CloseRoom = 110f;
 
         //The ship has a Command station (both screens belong to it)
         public static bool Shared => ShipBattle.Instance != null && ShipBattle.Instance.Terminal(Station.Command) != null;
 
-        public static Color ColorFor(CommandTab t) => t == CommandTab.Navigation ? StationTerminal.NavigationColor : StationTerminal.WeaponsColor;
+        public static Color ColorFor(CommandTab t) => t == CommandTab.Navigation ? StationTerminal.NavigationColor : t == CommandTab.Weapons ? StationTerminal.WeaponsColor : StatusColor;
 
         //Call when a screen opens: shows (building once) or hides the tabs, and lights the current one
         public static void Show(Button closeButton, TextMeshProUGUI headerText, CommandTab current)
@@ -84,18 +85,14 @@ namespace Rambler.Crew.Battle
         {
             var nav = NavigationScreen.Find();
             var wpn = WeaponsScreen.Find();
-            if (s == CommandTab.Navigation)
-            {
-                if (nav == null || nav.IsOpen) return;
-                if (wpn != null) wpn.Close();
-                nav.Open();
-            }
-            else
-            {
-                if (wpn == null || wpn.IsOpen) return;
-                if (nav != null) nav.Close();
-                wpn.Open();
-            }
+            var hud = ShipBattleHUD.Instance;
+            if (s == CommandTab.Navigation ? nav == null || nav.IsOpen : s == CommandTab.Weapons ? wpn == null || wpn.IsOpen : hud == null || ShipBattleHUD.StatusOpen) return;
+            if (s != CommandTab.Navigation && nav != null) nav.Close();
+            if (s != CommandTab.Weapons && wpn != null) wpn.Close();
+            if (s != CommandTab.Status && hud != null) hud.CloseStatus();
+            if (s == CommandTab.Navigation) nav.Open();
+            else if (s == CommandTab.Weapons) wpn.Open();
+            else hud.OpenStatus();
         }
     }
 }
