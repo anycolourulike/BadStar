@@ -501,7 +501,7 @@ namespace Rambler.Crew.UI
             return shown;
         }
 
-        //A line per trait: "Pilot: +3 Piloting at the Navigation station"
+        //A line per trait: "Pilot: +3 Piloting at the Command station (steering)"
         static string TraitText(CharacterRecord r)
         {
             var sb = new System.Text.StringBuilder();

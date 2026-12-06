@@ -136,8 +136,7 @@ namespace Rambler.UI
             SetUpCamera();
             FrameSquad();
             stations.Clear();
-            //A shared console (the bridge: Navigation and Weapons) is one station here, through its first terminal
-            foreach (var st in FindObjectsOfType<Rambler.Crew.Battle.StationTerminal>()) if (!st.IsSecondary) stations.Add(st);
+            stations.AddRange(FindObjectsOfType<Rambler.Crew.Battle.StationTerminal>());
             if (stationsButton != null) stationsButton.gameObject.SetActive(stations.Count > 0);
             GatherPois();
             RefreshEnemies();
@@ -435,12 +434,12 @@ namespace Rambler.UI
                 if (back != null) Post(m, back); else other.OrderHold();
             }
             Post(unit, st);
-            Hint(unit.name + (Controlled(unit) ? " (you) heads" : " mans") + " " + st.DisplayName + ": " + st.SkillName + " " + st.SkillOf(unit) +
+            Hint(unit.name + (Controlled(unit) ? " (you) heads" : " mans") + " " + st.DisplayName + ": " + st.SkillLine(unit) +
                  (st.HasStationTrait(unit) ? " with the trait bonus" : "") + ".");
         }
 
-        //Battle stations: trait holders to their own station first, then the rest by priority (Weapons, Engines,
-        //Navigation, Systems) to whoever is best at it. A station you're standing at is yours; spare crew hold.
+        //Battle stations: trait holders to their own station first, then the rest by priority (Command, Engines,
+        //Systems) to whoever is best at it. A station you're standing at is yours; spare crew hold.
         void ManStations()
         {
             var crew = new List<GameObject>();
@@ -483,9 +482,8 @@ namespace Rambler.UI
         {
             switch (s)
             {
-                case Rambler.Crew.Battle.Station.Weapons: return 0;
+                case Rambler.Crew.Battle.Station.Command: return 0;
                 case Rambler.Crew.Battle.Station.Engines: return 1;
-                case Rambler.Crew.Battle.Station.Navigation: return 2;
                 default: return 3;
             }
         }

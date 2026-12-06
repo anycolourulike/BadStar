@@ -7,13 +7,13 @@ using Rambler.Crew.UI;
 
 namespace Rambler.Crew.Battle
 {
-    //The Weapons station's screen: the local tactical map, full screen, looking straight down with our ship's light
+    //The Command station's Weapons side: the local tactical map, full screen, looking straight down with our ship's light
     //at the centre and every other ship as a light moving over the Titan surface; missiles and rockets fly across it.
     //  Tap the enemy's light: a full-screen picture of that ship. Unscanned, it shows little and only the hull can be
     //    hit; SCAN it (takes a few seconds, faster with skill) to see its rooms and systems.
     //  Tap a part of the picture: the projectile options, each with its chance of success and rounds left. Better
     //    gunners can pick out more rooms. Firing returns to the map to watch the shot land.
-    //The battle runs on the whole time. Only the active player standing at the Weapons station can open it.
+    //The battle runs on the whole time. Only the active player standing at the Command station can open it.
     //Built by Tools > Company > Build Ship Battle.
     public class WeaponsScreen : MonoBehaviour
     {
@@ -101,14 +101,14 @@ namespace Rambler.Crew.Battle
         public void Open()
         {
             var b = Battle;
-            if (window == null || b == null || !b.IsPlayerAt(Station.Weapons)) return;
+            if (window == null || b == null || !b.IsPlayerAt(Station.Command)) return;
             window.SetActive(true);
             if (targetPanel != null) targetPanel.SetActive(false);
             if (optionsPanel != null) optionsPanel.SetActive(false);
             SetUpMapCamera();
             Hint(b.HasTacticalMap ? "Tap the enemy's light to target it." : "No tactical map in this scene.");
             Refresh();
-            BridgeTabs.Show(closeButton, headerText, Station.Weapons);
+            BridgeTabs.Show(closeButton, headerText, CommandTab.Weapons);
         }
 
         public void Close()
@@ -121,7 +121,7 @@ namespace Rambler.Crew.Battle
         {
             if (!IsOpen) return;
             var b = Battle;
-            if (b == null || b.State != BattleState.Fighting || !b.IsPlayerAt(Station.Weapons)) { Close(); return; }
+            if (b == null || b.State != BattleState.Fighting || !b.IsPlayerAt(Station.Command)) { Close(); return; }
             timer += Time.unscaledDeltaTime;
             if (timer < 0.15f) return;
             timer = 0f;
@@ -211,9 +211,9 @@ namespace Rambler.Crew.Battle
         {
             var b = Battle;
             if (b == null) return;
-            var t = b.Terminal(Station.Weapons);
+            var t = b.Terminal(Station.Command);
             string scan = b.Scanned ? "<color=#59CC73>scanned</color>" : b.Scanning ? "scanning " + Mathf.RoundToInt(b.ScanProgress * 100f) + "%" : "<color=#E64033>not scanned</color>";
-            Set(headerText, "<b>WEAPONS</b>   " + (t != null && t.OperatorName != null ? t.OperatorName + ": " + t.SkillName + " " + t.OperatorSkill : "") +
+            Set(headerText, "<b>COMMAND · WEAPONS</b>   " + (t != null && t.OperatorName != null ? t.OperatorName + ": " + StationTerminal.GunSkill + " " + b.GunnerSkill : "") +
                             "   ·   " + b.EnemyName + " " + scan + "   ·   range " + Km(b.Range) + (b.Range > b.WeaponRange ? " <color=#E64033>(too far)</color>" : "") +
                             "   ·   fuel " + Mathf.RoundToInt(b.Fuel / Mathf.Max(1f, b.MaxFuel) * 100f) + "%");
             for (int i = 0; i < launcherTexts.Length; i++)

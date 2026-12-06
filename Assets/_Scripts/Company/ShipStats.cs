@@ -26,7 +26,7 @@ namespace Rambler.Crew
         public int hull;
         [Tooltip("Power pips the Engines station shares out between Navigation, Weapons and Systems in a ship battle.")]
         public int power;
-        [Tooltip("Damage of each shot from the Weapons station.")]
+        [Tooltip("Damage of each shot from the Command station's guns.")]
         public int firepower;
         [Tooltip("Percent more pay from cargo runs.")]
         public float cargoPay;

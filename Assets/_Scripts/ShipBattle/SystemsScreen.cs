@@ -368,6 +368,9 @@ namespace Rambler.Crew.Battle
 
             Set(powerSummary, "Reactor " + b.AvailablePower + " pips, " + b.FreePips + " free. Engines shares the pips out.\n" +
                               "<size=85%>Tap a breaker to switch it. A tripped one needs a " + Mathf.CeilToInt(b.BreakerResetSeconds) + "s reset; crew on Systems do it themselves.</size>");
+            //Rows built for systems that no longer exist (screens built before Navigation and Weapons became Command)
+            for (int i = ShipBattle.AllSystems.Length; i < breakerRows.Length; i++)
+                if (breakerRows[i] != null && breakerRows[i].button != null) breakerRows[i].button.gameObject.SetActive(false);
             for (int i = 0; i < breakerRows.Length && i < ShipBattle.AllSystems.Length; i++)
             {
                 var row = breakerRows[i];
@@ -387,8 +390,7 @@ namespace Rambler.Crew.Battle
             int n;
             switch (s)
             {
-                case ShipSystem.Weapons: n = b.Pips(Station.Weapons); break;
-                case ShipSystem.Navigation: n = b.Pips(Station.Navigation); break;
+                case ShipSystem.Command: n = b.Pips(Station.Command); break;
                 case ShipSystem.Systems: n = b.Pips(Station.Systems); break;
                 case ShipSystem.Shields: n = b.ShieldPips; break;
                 default: return "";

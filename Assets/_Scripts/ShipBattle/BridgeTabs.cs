@@ -4,30 +4,25 @@ using TMPro;
 
 namespace Rambler.Crew.Battle
 {
-    //The NAVIGATION | WEAPONS tabs in the header of those two screens, shown when one console runs both stations
-    //(the bridge console: see StationTerminal). Tapping the other tab closes this screen and opens that one, so the
-    //two read as one screen. Built at runtime into the screen's header, left of the close button.
+    //The two sides of the Command station's screen
+    public enum CommandTab { Navigation, Weapons }
+
+    //The NAVIGATION | WEAPONS tabs in the header of the Command station's two screens. Tapping the other tab closes
+    //this screen and opens that one, so the two read as one Command screen. Built at runtime into the screen's
+    //header, left of the close button.
     public static class BridgeTabs
     {
-        static readonly Station[] Tabs = { Station.Navigation, Station.Weapons };
+        static readonly CommandTab[] Tabs = { CommandTab.Navigation, CommandTab.Weapons };
         static readonly Color Unlit = new Color(0.16f, 0.24f, 0.32f, 0.92f);
         const float TabWidth = 230f, TabHeight = 68f, Gap = 10f, CloseRoom = 110f;
 
-        //Navigation and Weapons are run from the same console
-        public static bool Shared
-        {
-            get
-            {
-                var b = ShipBattle.Instance;
-                if (b == null) return false;
-                var nav = b.Terminal(Station.Navigation);
-                var wpn = b.Terminal(Station.Weapons);
-                return nav != null && wpn != null && nav.gameObject == wpn.gameObject;
-            }
-        }
+        //The ship has a Command station (both screens belong to it)
+        public static bool Shared => ShipBattle.Instance != null && ShipBattle.Instance.Terminal(Station.Command) != null;
+
+        public static Color ColorFor(CommandTab t) => t == CommandTab.Navigation ? StationTerminal.NavigationColor : StationTerminal.WeaponsColor;
 
         //Call when a screen opens: shows (building once) or hides the tabs, and lights the current one
-        public static void Show(Button closeButton, TextMeshProUGUI headerText, Station current)
+        public static void Show(Button closeButton, TextMeshProUGUI headerText, CommandTab current)
         {
             if (closeButton == null) return;
             var header = closeButton.transform.parent as RectTransform;
@@ -49,7 +44,7 @@ namespace Rambler.Crew.Battle
                 var tab = root.Find(Tabs[i].ToString());
                 if (tab == null) continue;
                 bool on = Tabs[i] == current;
-                tab.GetComponent<Image>().color = on ? StationTerminal.ColorFor(Tabs[i]) : Unlit;
+                tab.GetComponent<Image>().color = on ? ColorFor(Tabs[i]) : Unlit;
                 var label = tab.GetComponentInChildren<TextMeshProUGUI>();
                 if (label != null) label.color = on ? Color.white : new Color(1f, 1f, 1f, 0.7f);
             }
@@ -85,11 +80,11 @@ namespace Rambler.Crew.Battle
             return root;
         }
 
-        static void SwitchTo(Station s)
+        static void SwitchTo(CommandTab s)
         {
             var nav = NavigationScreen.Find();
             var wpn = WeaponsScreen.Find();
-            if (s == Station.Navigation)
+            if (s == CommandTab.Navigation)
             {
                 if (nav == null || nav.IsOpen) return;
                 if (wpn != null) wpn.Close();

@@ -4,7 +4,7 @@ using UnityEngine;
 namespace Rambler.Crew.Battle
 {
     //The ship's systems, each on its own breaker
-    public enum ShipSystem { Weapons, Drones, Shields, Navigation, Systems }
+    public enum ShipSystem { Command, Drones, Shields, Systems }
     public enum BreakerState { On, Off, Tripped, Resetting }
 
     //Breakers (the ShipBattle partial). The reactor's pips are still shared out at Engines; each system also sits
@@ -12,7 +12,7 @@ namespace Rambler.Crew.Battle
     //  Off (switched by hand) or Tripped (a hit can trip one): the system does nothing, though its pips stay put.
     //  A tripped breaker has to be reset: from the Systems screen, or by crew running the Systems station.
     //    Resetting takes a few seconds; switching one off and on again is instant.
-    //  Weapons, Navigation and Systems are the stations; Shields is the generator; Drones is the drone control link.
+    //  Command (helm and guns) and Systems are the stations; Shields is the generator; Drones is the drone control link.
     public partial class ShipBattle
     {
         [Header("Breakers")]
@@ -21,7 +21,7 @@ namespace Rambler.Crew.Battle
         [Tooltip("Seconds to reset a tripped breaker.")]
         [SerializeField] float breakerResetSeconds = 4f;
 
-        public static readonly ShipSystem[] AllSystems = { ShipSystem.Weapons, ShipSystem.Drones, ShipSystem.Shields, ShipSystem.Navigation, ShipSystem.Systems };
+        public static readonly ShipSystem[] AllSystems = { ShipSystem.Command, ShipSystem.Drones, ShipSystem.Shields, ShipSystem.Systems };
 
         readonly Dictionary<ShipSystem, BreakerState> breakers = new Dictionary<ShipSystem, BreakerState>();
         readonly Dictionary<ShipSystem, float> resetLeft = new Dictionary<ShipSystem, float>();
@@ -36,8 +36,7 @@ namespace Rambler.Crew.Battle
         {
             switch (s)
             {
-                case Station.Weapons: return ShipSystem.Weapons;
-                case Station.Navigation: return ShipSystem.Navigation;
+                case Station.Command: return ShipSystem.Command;
                 case Station.Systems: return ShipSystem.Systems;
                 default: return null;
             }
@@ -52,10 +51,9 @@ namespace Rambler.Crew.Battle
         {
             switch (s)
             {
-                case ShipSystem.Weapons: return "guns and launchers";
+                case ShipSystem.Command: return "helm, guns and jump drive";
                 case ShipSystem.Drones: return "drone control";
                 case ShipSystem.Shields: return "shield generator";
-                case ShipSystem.Navigation: return "helm and jump drive";
                 default: return "doors, air, shield charging";
             }
         }

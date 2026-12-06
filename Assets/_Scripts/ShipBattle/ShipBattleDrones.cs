@@ -9,7 +9,7 @@ namespace Rambler.Crew.Battle
     //    launched at. Shields stop its shots like a laser's, so it strips layers and keeps them down for the rest.
     //  Defence drone: circles us and shoots down incoming rockets near the ship.
     //A drone runs for its time and is then spent. It can't be shot down, but it goes idle (and its clock stops) while
-    //the Weapons station is damaged, unpowered or unmanned.
+    //the Command station is damaged, unpowered or unmanned.
     public partial class ShipBattle
     {
         [Header("Drones")]
@@ -35,7 +35,7 @@ namespace Rambler.Crew.Battle
         public static bool IsDrone(Launcher l) => l != null && (l.kind == WeaponKind.AttackDrone || l.kind == WeaponKind.DefenceDrone);
         public bool DroneOut(Launcher l) => drones.Exists(d => d.bay == l);
         public float DroneLeft(Launcher l) { var d = drones.Find(x => x.bay == l); return d != null ? d.left : 0f; }
-        public bool DronesWorking => IsOn(ShipSystem.Drones) && Effect(Station.Weapons) > 0f;
+        public bool DronesWorking => IsOn(ShipSystem.Drones) && GunEffect > 0f;
 
         //Chance a defence drone shot brings a rocket down
         public float DefenceChance(Launcher l) => Mathf.Clamp(l.accuracy + skillAccuracy * GunnerSkill, 0.05f, 0.95f);

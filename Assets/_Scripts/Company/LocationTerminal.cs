@@ -62,7 +62,7 @@ namespace Rambler.Crew
             }
             bool show = inRange && !ScreenOpen;
             if (prompt.gameObject.activeSelf != show) prompt.gameObject.SetActive(show);
-            if (show && cam != null) prompt.transform.rotation = cam.transform.rotation;
+            if (show && cam != null && prompt.renderMode == RenderMode.WorldSpace) prompt.transform.rotation = cam.transform.rotation;
         }
 
         public void Open()

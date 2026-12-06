@@ -17,7 +17,7 @@ namespace Rambler.EditorTools
     //                         the missile / rocket prefabs (Missile and Rocket Behavior models, URP materials).
     //  Render Enemy Picture   renders the enemy ship's model from above once, into a still the target picture shows
     //                         (the model is only in the scene while it's being rendered).
-    //  BuildWeaponsScreen     the Weapons station's screen in the HUD (called by Tools > Company > Build Ship Battle).
+    //  BuildWeaponsScreen     the Command station's Weapons screen in the HUD (called by Tools > Company > Build Ship Battle).
     public static class TacticalBuilder
     {
         const string Folder = "Assets/Tactical";

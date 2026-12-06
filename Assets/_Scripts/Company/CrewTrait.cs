@@ -26,21 +26,34 @@ namespace Rambler.Crew
         {
             switch (t)
             {
-                case CrewTrait.Pilot: return "+" + StationBonus + " Piloting at the Navigation station";
-                case CrewTrait.WeaponsMaster: return "+" + StationBonus + " Firearms at the Weapons station";
+                case CrewTrait.Pilot: return "+" + StationBonus + " Piloting at the Command station (steering)";
+                case CrewTrait.WeaponsMaster: return "+" + StationBonus + " Firearms at the Command station (the guns)";
                 case CrewTrait.ShipSystems: return "+" + StationBonus + " Engineering at the Ship Systems station";
                 case CrewTrait.Engineer: return "+" + StationBonus + " Engineering at the Engines station";
                 default: return "Heals people in the medbay twice as fast";
             }
         }
 
-        //The station a trait is for, as the Station enum's index (Navigation 0, Weapons 1, Engines 2, Systems 3; -1 = none)
+        //The skill a trait adds to at its station (null = none)
+        public static string Skill(CrewTrait t)
+        {
+            switch (t)
+            {
+                case CrewTrait.Pilot: return "Piloting";
+                case CrewTrait.WeaponsMaster: return "Firearms";
+                case CrewTrait.Engineer:
+                case CrewTrait.ShipSystems: return "Engineering";
+                default: return null;
+            }
+        }
+
+        //The station a trait is for, as the Station enum's value (Command 0, Engines 2, Systems 3; -1 = none)
         public static int StationIndex(CrewTrait t)
         {
             switch (t)
             {
                 case CrewTrait.Pilot: return 0;
-                case CrewTrait.WeaponsMaster: return 1;
+                case CrewTrait.WeaponsMaster: return 0; //Command runs the guns as well as the helm
                 case CrewTrait.Engineer: return 2;
                 case CrewTrait.ShipSystems: return 3;
                 default: return -1;

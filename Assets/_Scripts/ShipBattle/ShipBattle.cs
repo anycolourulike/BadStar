@@ -18,8 +18,7 @@ namespace Rambler.Crew.Battle
     //  The enemy fires a volley every few seconds: hits cost hull and can damage a station or breach a room.
     //  It sends boarding parties in through the spawn points.
     //  Each station works only as well as whoever mans it (their skill) and the power Engines gives it:
-    //    Navigation  dodges a share of each volley; can charge an escape jump
-    //    Weapons     charges and fires at the enemy's hull, weapons or engines (needs someone on it)
+    //    Command     the helm (Piloting: dodging, steering, the escape jump) and the guns (Firearms: needs someone on it)
     //    Engines     shares the ship's power pips out, and repairs damaged stations
     //    Systems     the ship map (doors, air) and how fast breaches are patched
     //  The active player at a station sets it by hand; crew at a station run it themselves (ShipBattleCrew.cs).
@@ -39,10 +38,10 @@ namespace Rambler.Crew.Battle
 
         [Header("Stations")]
         [SerializeField] int maxPips = 4;
-        [Tooltip("How well an unmanned station works (Weapons never fires unmanned).")]
+        [Tooltip("How well an unmanned station works (Command's guns never fire unmanned).")]
         [SerializeField] float unmannedFactor = 0.3f;
         [SerializeField] float reloadSeconds = 8f;
-        [Tooltip("Seconds for the escape jump to charge at 100% Navigation.")]
+        [Tooltip("Seconds for the escape jump to charge at 100% helm.")]
         [SerializeField] float escapeSeconds = 60f;
         [Tooltip("Seconds to repair a station at 100% Engines.")]
         [SerializeField] float repairSeconds = 10f;
@@ -81,7 +80,7 @@ namespace Rambler.Crew.Battle
         [SerializeField] int victoryReward = 1500;
         [SerializeField] string returnScene = "Shipyard";
 
-        static readonly Station[] Powered = { Station.Weapons, Station.Navigation, Station.Systems };
+        static readonly Station[] Powered = { Station.Command, Station.Systems };
 
         readonly Dictionary<Station, int> pips = new Dictionary<Station, int>();
         readonly HashSet<Station> damaged = new HashSet<Station>();
@@ -188,10 +187,10 @@ namespace Rambler.Crew.Battle
             //Docked with the enemy: the ship-to-ship fight is over, it's down to the squad (ShipBattleBoarding)
             if (Boarding) { BoardingUpdate(dt); return; }
 
-            //Navigation: the escape jump
+            //The helm: the escape jump
             if (Escaping)
             {
-                EscapeCharge = Mathf.Min(1f, EscapeCharge + Effect(Station.Navigation) * dt / escapeSeconds);
+                EscapeCharge = Mathf.Min(1f, EscapeCharge + HelmEffect * dt / escapeSeconds);
                 if (EscapeCharge >= 1f) { End(BattleState.Escaped); return; }
             }
 
@@ -253,16 +252,28 @@ namespace Rambler.Crew.Battle
         public bool IsDamaged(Station s) => damaged.Contains(s);
         public IEnumerable<Station> DamagedStations => damaged;
 
-        //What the crew bring: 60% at skill 0, 100% at 5, 140% at 10; unmanned stations limp along (Weapons not at all).
+        //What the crew bring: 60% at skill 0, 100% at 5, 140% at 10; unmanned stations limp along (the guns not at all).
         //A station boarders have taken does nothing for us; one being fought over works at half.
-        public float CrewFactor(Station s)
+        public float CrewFactor(Station s) => CrewFactor(s, null);
+
+        //skill: one of the station's skills (Command's helm or guns), or null for the operator's overall level
+        float CrewFactor(Station s, string skill)
         {
             if (damaged.Contains(s) || IsEmped(s) || !StationPowered(s)) return 0f;
             var t = Terminal(s);
             if (t != null && t.Hijacked) return 0f;
-            if (t == null || t.Operator == null) return s == Station.Weapons ? 0f : unmannedFactor;
-            return (0.6f + 0.08f * t.OperatorSkill) * (t.Contested ? 0.5f : 1f);
+            if (t == null || t.Operator == null) return skill == StationTerminal.GunSkill ? 0f : unmannedFactor;
+            int level = skill != null ? t.OperatorSkillIn(skill) : t.OperatorSkill;
+            return (0.6f + 0.08f * level) * (t.Contested ? 0.5f : 1f);
         }
+
+        //Command's two halves: the helm runs on Piloting, the guns on Firearms; both share Command's power
+        public float HelmCrew => CrewFactor(Station.Command, StationTerminal.HelmSkill);
+        public float GunCrew => CrewFactor(Station.Command, StationTerminal.GunSkill);
+        public float HelmEffect => HelmCrew * Pips(Station.Command) / 2f;
+        public float GunEffect => GunCrew * Pips(Station.Command) / 2f;
+        public int PilotSkill { get { var t = Terminal(Station.Command); return t != null ? t.OperatorSkillIn(StationTerminal.HelmSkill) : 0; } }
+        public int GunnerSkill { get { var t = Terminal(Station.Command); return t != null ? t.OperatorSkillIn(StationTerminal.GunSkill) : 0; } }
 
         //Crew times power (a station behind a breaker that's off does nothing): two pips is normal, four is double. Engines has no pips.
         public float Effect(Station s)
@@ -274,8 +285,8 @@ namespace Rambler.Crew.Battle
 
         //On the tactical map, dodging comes from how fast the ship is actually going
         public float Evade => (HasTacticalMap ? maxEvade * Mathf.Clamp01(space.playerShip.SpeedShare * 1.1f)
-                                              : Mathf.Min(maxEvade, evadePerEffect * Effect(Station.Navigation))) * (Escaping ? 0.5f : 1f);
-        public float ReloadTime => Effect(Station.Weapons) > 0f ? reloadSeconds / Effect(Station.Weapons) : Mathf.Infinity;
+                                              : Mathf.Min(maxEvade, evadePerEffect * HelmEffect)) * (Escaping ? 0.5f : 1f);
+        public float ReloadTime => GunEffect > 0f ? reloadSeconds / GunEffect : Mathf.Infinity;
         //Breaches patch themselves at half speed even with nobody on Systems
         float BreachPatchRate => Mathf.Max(0.5f, Effect(Station.Systems));
         public float BreachRepairTime => breachSeconds / BreachPatchRate;
@@ -319,12 +330,12 @@ namespace Rambler.Crew.Battle
             return true;
         }
 
-        //When power drops (engines hit), pips come out of Shields, Navigation, Weapons and Systems in turn, but Systems keeps
+        //When power drops (engines hit), pips come out of Shields, Command and Systems in turn, but Systems keeps
         //its last pip (life support) until there's nothing else to take. When power comes back and Systems has none,
         //it gets one back on its own, so the air doesn't wait for someone to man Engines.
         void ClampPower()
         {
-            var order = new[] { Station.Navigation, Station.Weapons, Station.Systems };
+            var order = new[] { Station.Command, Station.Systems };
             int i = 0;
             while (FreePips < 0 && i < 20)
             {
@@ -381,7 +392,7 @@ namespace Rambler.Crew.Battle
             if (UnityEngine.Random.value < stationHitChance)
             {
                 var candidates = new List<Station>();
-                foreach (Station s in Enum.GetValues(typeof(Station))) if (!damaged.Contains(s)) candidates.Add(s);
+                foreach (var s in Stations.All) if (!damaged.Contains(s)) candidates.Add(s);
                 if (candidates.Count > 0)
                 {
                     var s = candidates[UnityEngine.Random.Range(0, candidates.Count)];

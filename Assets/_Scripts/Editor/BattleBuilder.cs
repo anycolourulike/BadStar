@@ -50,7 +50,7 @@ namespace Rambler.EditorTools
             }
             finally { PrefabUtility.UnloadPrefabContents(root); }
 
-            foreach (Station s in System.Enum.GetValues(typeof(Station))) StationPrefab(s);
+            foreach (var s in Stations.All) StationPrefab(s);
             LaunchPrefab();
             AssetDatabase.SaveAssets();
             Debug.Log("[Company] Ship battle HUD and station screen built into " + PlayerCorePath + "; station consoles and Launch terminal in " + PrefabFolder + ".");
@@ -113,11 +113,12 @@ namespace Rambler.EditorTools
             TopCenter(timers, new Vector2(0, -84), new Vector2(1200, 40));
             Set(so, "timersText", timers);
 
-            var chips = new Image[4]; var chipTexts = new TextMeshProUGUI[4];
-            for (int i = 0; i < 4; i++)
+            int nChips = Stations.All.Length;
+            var chips = new Image[nChips]; var chipTexts = new TextMeshProUGUI[nChips];
+            for (int i = 0; i < nChips; i++)
             {
                 chips[i] = Img("Station" + i, root, TileCol);
-                TopCenter(chips[i], new Vector2(-453 + i * 302, -150), new Vector2(290, 78));
+                TopCenter(chips[i], new Vector2((i - (nChips - 1) * 0.5f) * 372, -150), new Vector2(360, 78));
                 chips[i].raycastTarget = false;
                 chipTexts[i] = Txt("Text", chips[i].rectTransform, "", 24, TextAlignmentOptions.Center);
                 Stretch(chipTexts[i].rectTransform);
@@ -213,9 +214,10 @@ namespace Rambler.EditorTools
             //Engines
             var eng = Page(window, "EnginesPage"); Set(so, "enginesPage", eng.gameObject);
             Set(so, "powerText", Text(eng, "", 32, new Vector2(0, 0), new Vector2(984, 46)));
-            //Navigation, Weapons, Systems, Shields
-            var labels = new TextMeshProUGUI[4]; var pips = new Image[16]; var minus = new Button[4]; var plus = new Button[4];
-            for (int r = 0; r < 4; r++)
+            //Command, Systems, Shields
+            const int rows = 3;
+            var labels = new TextMeshProUGUI[rows]; var pips = new Image[rows * 4]; var minus = new Button[rows]; var plus = new Button[rows];
+            for (int r = 0; r < rows; r++)
             {
                 float y = -58 - r * 76;
                 labels[r] = Text(eng, "Row", 30, new Vector2(0, y), new Vector2(270, 68));
@@ -231,8 +233,8 @@ namespace Rambler.EditorTools
             SetArray(so, "powerLabels", labels); SetArray(so, "pipImages", pips);
             SetArray(so, "minusButtons", minus); SetArray(so, "plusButtons", plus);
             Set(so, "repairText", Text(eng, "", 28, new Vector2(0, -362), new Vector2(984, 44)));
-            var repairs = new Button[4];
-            for (int i = 0; i < 4; i++) repairs[i] = Btn("Repair" + i, eng, TileCol, ((Station)i).ToString(), 30, new Vector2(i * 246, -408), new Vector2(232, 80), out _);
+            var repairs = new Button[Stations.All.Length];
+            for (int i = 0; i < repairs.Length; i++) repairs[i] = Btn("Repair" + i, eng, TileCol, Stations.All[i].ToString(), 30, new Vector2(i * 328, -408), new Vector2(312, 80), out _);
             SetArray(so, "repairButtons", repairs);
             Set(so, "repairBar", FillBar(eng, new Vector2(0, -500), new Vector2(984, 26), Orange, false));
             eng.gameObject.SetActive(false);
@@ -405,28 +407,15 @@ namespace Rambler.EditorTools
         //A compact console (fits a cockpit seat) with a glowing screen in the station's colour and a prompt button
         static void StationPrefab(Station s)
         {
-            Console("Station_" + s, StationPath(s), s == Station.Systems ? "SYSTEMS" : s.ToString().ToUpperInvariant(), StationTerminal.ColorFor(s), root =>
+            Console("Station_" + s, StationPath(s), s.ToString().ToUpperInvariant(), StationTerminal.ColorFor(s), root =>
             {
                 var t = root.AddComponent<StationTerminal>();
                 var so = new SerializedObject(t);
-                so.FindProperty("station").enumValueIndex = (int)s;
+                //The value, not enumValueIndex: Station has a gap (Command 0, Engines 2, Systems 3)
+                so.FindProperty("station").intValue = (int)s;
                 so.ApplyModifiedPropertiesWithoutUndo();
-                //The bridge console: Navigation's console runs Weapons too (the Weapons console isn't placed)
-                if (s == Station.Navigation) AddWeaponsTerminal(root);
                 return t;
             });
-        }
-
-        //A second StationTerminal on the console, sharing its trigger and operator (added after the Navigation one, so Navigation stays first)
-        static void AddWeaponsTerminal(GameObject root)
-        {
-            foreach (var t in root.GetComponents<StationTerminal>()) if (t.Station == Station.Weapons) return;
-            var w = root.AddComponent<StationTerminal>();
-            var so = new SerializedObject(w);
-            so.FindProperty("station").enumValueIndex = (int)Station.Weapons;
-            so.FindProperty("label").stringValue = "WEAPONS";
-            so.FindProperty("promptOffset").vector3Value = new Vector3(0, 2.1f, 0);
-            so.ApplyModifiedPropertiesWithoutUndo();
         }
 
         static void LaunchPrefab()
@@ -490,7 +479,7 @@ namespace Rambler.EditorTools
         {
             if (SceneManager.GetSceneByPath(ScenePath).isLoaded) { Debug.LogWarning("[Company] Open another scene before rebuilding the ship battle."); return; }
             if (ask && System.IO.File.Exists(ScenePath) && !EditorUtility.DisplayDialog("Ship battle scene", ScenePath + " exists. Rebuild it?", "Rebuild", "Cancel")) return;
-            if (AssetDatabase.LoadAssetAtPath<GameObject>(StationPath(Station.Navigation)) == null) BuildAll();
+            if (AssetDatabase.LoadAssetAtPath<GameObject>(StationPath(Station.Command)) == null) BuildAll();
 
             var template = SceneManager.GetSceneByPath(TemplateScenePath);
             bool openedTemplate = false;
@@ -582,10 +571,11 @@ namespace Rambler.EditorTools
 
             //Stations at the Shearwater's anchors
             var stations = new GameObject("SB_Stations").transform;
-            foreach (Station s in System.Enum.GetValues(typeof(Station)))
+            foreach (var s in Stations.All)
             {
-                if (s == Station.Weapons) continue; //Run from the Navigation (bridge) console
+                //Command sits where Navigation's anchor is on ships built before the two were merged
                 var anchor = ship.transform.Find("Station Anchors/" + s);
+                if (anchor == null && s == Station.Command) anchor = ship.transform.Find("Station Anchors/Navigation");
                 if (anchor != null) PlaceStation(stations, s, anchor.position, anchor.eulerAngles.y);
             }
             Vector3 playerStart = Anchor(ship, "Player Start", new Vector3(0, 0, 3.5f));

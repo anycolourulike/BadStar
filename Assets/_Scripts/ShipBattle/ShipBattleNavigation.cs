@@ -8,11 +8,11 @@ namespace Rambler.Crew.Battle
     //How hard: faster is harder to hit but burns more fuel
     public enum Throttle { Slow, Cruise, Full }
 
-    //Steering on the tactical map (the ShipBattle partial). Whoever is at Navigation flies the course and throttle
+    //Steering on the tactical map (the ShipBattle partial). Whoever is at Command flies the course and throttle
     //set on the Navigation screen (tap the map for a course point, or pick Orbit / Close in / Keep away / Stop).
     //The ship's speed is its evasion, and fuel burns faster the harder it's pushed. EVADE is a hard turn and burn:
     //it costs fuel, then needs time to come round again; timed while a missile is closing, it gives a good chance to
-    //slip a shot that would have hit. Better pilots dodge more and come round sooner. Crew at Navigation (not you)
+    //slip a shot that would have hit. Better pilots dodge more and come round sooner. Crew at Command (not you)
     //keep flying the last orders and throw the ship about when they see a missile coming, if they're quick enough.
     public partial class ShipBattle
     {
@@ -53,9 +53,8 @@ namespace Rambler.Crew.Battle
         public bool Evading => EvadeLeft > 0f;
         public IReadOnlyList<TacticalMissile> Incoming => incoming;
 
-        public int PilotSkill { get { var t = Terminal(Station.Navigation); return t != null ? t.OperatorSkill : 0; } }
         //Someone (or the autopilot) can fly the ship: fuel in the tanks and Navigation working
-        public bool CanSteer => HasTacticalMap && Fuel > 0f && CrewFactor(Station.Navigation) > 0f;
+        public bool CanSteer => HasTacticalMap && Fuel > 0f && HelmCrew > 0f;
         public float ThrottleShare => throttleShares != null && throttleShares.Length > (int)Throttle ? throttleShares[(int)Throttle] : 0.7f;
         public float EvadeChance => Mathf.Min(0.75f, evadeDodge + evadeDodgePerSkill * PilotSkill);
         public float EvadeCooldownTime => Mathf.Max(5f, evadeCooldown - 0.6f * PilotSkill);
@@ -72,7 +71,7 @@ namespace Rambler.Crew.Battle
                 if (State != BattleState.Fighting) return "battle over";
                 if (!HasTacticalMap) return "no map";
                 if (Fuel < evadeFuel) return "no fuel";
-                if (!CanSteer) return IsDamaged(Station.Navigation) ? "navigation damaged" : "no helm";
+                if (!CanSteer) return IsDamaged(Station.Command) ? "command damaged" : "no helm";
                 if (Evading) return "evading";
                 if (EvadeCooldownLeft > 0f) return "ready in " + Mathf.CeilToInt(EvadeCooldownLeft) + "s";
                 return null;
@@ -165,7 +164,7 @@ namespace Rambler.Crew.Battle
             pilotSeen.RemoveWhere(x => x == null);
             if (EvadeLeft > 0f) EvadeLeft = Mathf.Max(0f, EvadeLeft - dt);
             if (EvadeCooldownLeft > 0f) EvadeCooldownLeft = Mathf.Max(0f, EvadeCooldownLeft - dt);
-            if (IsManned(Station.Navigation) && !IsPlayerControlled(Station.Navigation)) AutoPilot();
+            if (IsManned(Station.Command) && !IsPlayerControlled(Station.Command)) AutoPilot();
 
             //Damaged, taken or dry, the ship drifts to a stop on its last heading
             float want = 0f, boost = 1f;
@@ -173,7 +172,7 @@ namespace Rambler.Crew.Battle
             if (CanSteer)
             {
                 //Low power or a poor pilot can't get all the throttle asks for
-                float helm = Mathf.Clamp01(0.5f + 0.5f * Effect(Station.Navigation));
+                float helm = Mathf.Clamp01(0.5f + 0.5f * HelmEffect);
                 want = me.maxSpeed * ThrottleShare * helm;
                 if (Escaping) { dir = me.Position - foe.Position; want = me.maxSpeed * helm; }
                 else switch (Course)

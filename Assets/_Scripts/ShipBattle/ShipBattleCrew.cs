@@ -55,8 +55,11 @@ namespace Rambler.Crew.Battle
 
         public bool IsHijacked(Station s) { var t = Terminal(s); return t != null && t.Hijacked; }
         public bool IsPlayerControlled(Station s) { var t = Terminal(s); return t != null && t.PlayerControlled; }
-        //The active player stands at the station (on a shared console, whether or not that station's screen is open)
-        public bool IsPlayerAt(Station s) { var t = Terminal(s); return t != null && t.PlayerAtStation; }
+        //The active player stands at the station
+        public bool IsPlayerAt(Station s) => IsPlayerControlled(s);
+        //The active player is at Command with the Weapons screen up, aiming by hand. While they're on Navigation their
+        //character still fires the guns on its own.
+        public bool PlayerGunning { get { var t = Terminal(Station.Command); return t != null && t.PlayerControlled && t.WeaponsScreenOpen; } }
 
         void CrewUpdate(float dt)
         {
@@ -76,10 +79,11 @@ namespace Rambler.Crew.Battle
             {
                 if (damaged.Contains(t.Station) || t.Hijacked) continue;
                 var record = t.OperatorRecord;
-                var skill = t.Skill;
-                if (record == null || skill == null) continue;
-                if (record.Practise(skill, dt * (t.OperatorHasStationTrait ? traitPracticeBonus : 1f)))
-                    Log(record.displayName + "'s " + skill.DisplayName + " is now " + record.GetSkill(skill) + "!");
+                if (record == null) continue;
+                //Command practises both its skills (helm and guns)
+                foreach (var skill in t.Skills)
+                    if (record.Practise(skill, dt * (t.OperatorHasStationTrait ? traitPracticeBonus : 1f)))
+                        Log(record.displayName + "'s " + skill.DisplayName + " is now " + record.GetSkill(skill) + "!");
             }
         }
 
@@ -90,7 +94,9 @@ namespace Rambler.Crew.Battle
             foreach (var t in terminals.Values)
             {
                 var s = t.Station;
-                if (t.Operator == null || t.PlayerControlled || damaged.Contains(s)) continue;
+                if (t.Operator == null || damaged.Contains(s)) continue;
+                //The player at Command steers by hand, but their character keeps picking targets unless they're on the Weapons screen
+                if (t.PlayerControlled && (s != Station.Command || PlayerGunning)) continue;
                 aiTimers.TryGetValue(s, out float timer);
                 timer -= dt;
                 if (timer > 0f) { aiTimers[s] = timer; continue; }
@@ -99,8 +105,10 @@ namespace Rambler.Crew.Battle
                 if (Random.value < Mathf.Max(0f, aiDitherChance - 0.035f * skill)) continue;
                 switch (s)
                 {
-                    case Station.Navigation: ThinkNavigation(); break;
-                    case Station.Weapons: ThinkWeapons(); break;
+                    case Station.Command:
+                        if (!t.PlayerControlled) ThinkNavigation();
+                        ThinkWeapons();
+                        break;
                     case Station.Engines: ThinkEngines(); break;
                     case Station.Systems: ThinkSystems(); break;
                 }
@@ -128,13 +136,12 @@ namespace Rambler.Crew.Battle
         void ThinkEngines()
         {
             if (!Repairing.HasValue)
-                foreach (var s in new[] { Station.Engines, Station.Weapons, Station.Navigation, Station.Systems })
+                foreach (var s in new[] { Station.Engines, Station.Command, Station.Systems })
                     if (damaged.Contains(s)) { StartRepair(s); break; }
 
             var want = new Dictionary<Station, int>
             {
-                { Station.Weapons, IsManned(Station.Weapons) ? 3 : 1 },
-                { Station.Navigation, Escaping ? maxPips : 2 },
+                { Station.Command, Escaping ? maxPips : IsManned(Station.Command) ? 3 : 2 },
                 { Station.Systems, breaches.Count > 0 || BoardersAlive > 0 || MedbayPatients() > 0 ? 2 : 1 },
             };
             //A shield layer when there's the power for it, two on a big reactor
@@ -144,10 +151,10 @@ namespace Rambler.Crew.Battle
             //Life support first, then the shields, then the rest
             if (pips[Station.Systems] < 1 && FreePips > 0) pips[Station.Systems]++;
             if (!Escaping) while (shieldPips < wantShields && FreePips > 0) shieldPips++;
-            var order = Escaping ? new[] { Station.Navigation, Station.Weapons, Station.Systems } : new[] { Station.Weapons, Station.Systems, Station.Navigation };
+            var order = new[] { Station.Command, Station.Systems };
             foreach (var s in order) while (pips[s] < want[s] && pips[s] < maxPips && FreePips > 0) pips[s]++;
-            //Anything left over goes where it helps most (not to guns nobody is firing)
-            foreach (var s in order) while ((s != Station.Weapons || IsManned(Station.Weapons)) && pips[s] < maxPips && FreePips > 0) pips[s]++;
+            //Anything left over goes where it helps most
+            foreach (var s in order) while (pips[s] < maxPips && FreePips > 0) pips[s]++;
         }
 
         //Reset tripped breakers; vent rooms boarders (or a big fire) are in when none of the squad is; let the air back in once it's clear
@@ -197,11 +204,10 @@ namespace Rambler.Crew.Battle
                 timer += dt;
                 switch (s)
                 {
-                    case Station.Navigation:
+                    case Station.Command:
+                        //The helm: the jump is cancelled and drains away. The guns: turned on our own ship.
                         if (Escaping) { Escaping = false; Log("The boarders on the bridge cancel the jump!"); }
                         EscapeCharge = Mathf.Max(0f, EscapeCharge - dt / escapeSeconds);
-                        break;
-                    case Station.Weapons:
                         hostileCharge += dt / reloadSeconds;
                         if (hostileCharge >= 1f) { hostileCharge = 0f; FriendlyFire(); }
                         break;
@@ -237,7 +243,7 @@ namespace Rambler.Crew.Battle
             if (Random.value < 0.25f)
             {
                 var candidates = new List<Station>();
-                foreach (Station s in System.Enum.GetValues(typeof(Station))) if (!damaged.Contains(s)) candidates.Add(s);
+                foreach (var s in Stations.All) if (!damaged.Contains(s)) candidates.Add(s);
                 if (candidates.Count > 0) { var s = candidates[Random.Range(0, candidates.Count)]; damaged.Add(s); ClampPower(); msg += " The " + s + " station is damaged!"; }
             }
             Log(msg);

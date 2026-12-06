@@ -6,12 +6,12 @@ using Rambler.Crew.UI;
 
 namespace Rambler.Crew.Battle
 {
-    //The Navigation station's screen: the same full-screen top-down tactical map as Weapons, our ship's light at the
+    //The Command station's Navigation side: the same full-screen top-down tactical map as its Weapons side, our ship's light at the
     //centre. Tap anywhere on the map to set a course point (a line shows the way); or pick a course: ORBIT the enemy at
     //range, CLOSE IN, KEEP AWAY, or STOP. SLOW / CRUISE / FULL set the throttle: speed is evasion, but fuel burns
     //faster the harder the ship is pushed. EVADE throws the ship into a hard turn and burn (fuel, then a cooldown);
     //hit it while a missile is closing for a good chance to slip it. JUMP plots (or cancels) the escape jump.
-    //The battle runs on the whole time. Only the active player standing at the Navigation station can open it.
+    //The battle runs on the whole time. Only the active player standing at the Command station can open it.
     //Built by Tools > Company > Build Ship Battle.
     public class NavigationScreen : MonoBehaviour
     {
@@ -100,12 +100,12 @@ namespace Rambler.Crew.Battle
         public void Open()
         {
             var b = Battle;
-            if (window == null || b == null || !b.IsPlayerAt(Station.Navigation)) return;
+            if (window == null || b == null || !b.IsPlayerAt(Station.Command)) return;
             window.SetActive(true);
             SetUpMapCamera();
             Hint(b.HasTacticalMap ? "Tap the map to set a course, or pick one below." : "No tactical map in this scene.");
             Refresh();
-            BridgeTabs.Show(closeButton, headerText, Station.Navigation);
+            BridgeTabs.Show(closeButton, headerText, CommandTab.Navigation);
         }
 
         public void Close()
@@ -118,7 +118,7 @@ namespace Rambler.Crew.Battle
         {
             if (!IsOpen) return;
             var b = Battle;
-            if (b == null || b.State != BattleState.Fighting || !b.IsPlayerAt(Station.Navigation)) { Close(); return; }
+            if (b == null || b.State != BattleState.Fighting || !b.IsPlayerAt(Station.Command)) { Close(); return; }
             if (flash > 0f) flash -= Time.unscaledDeltaTime;
             timer += Time.unscaledDeltaTime;
             if (timer < 0.12f) return;
@@ -239,11 +239,11 @@ namespace Rambler.Crew.Battle
         {
             var b = Battle;
             if (b == null) return;
-            var t = b.Terminal(Station.Navigation);
+            var t = b.Terminal(Station.Command);
             if (boardButton != null && boardButton.gameObject.activeSelf != b.CanBoard) boardButton.gameObject.SetActive(b.CanBoard);
             var me = b.PlayerShip;
             float fuelPct = b.Fuel / Mathf.Max(1f, b.MaxFuel) * 100f;
-            Set(headerText, "<b>NAVIGATION</b>   " + (t != null && t.OperatorName != null ? t.OperatorName + ": " + t.SkillName + " " + t.OperatorSkill : "") +
+            Set(headerText, "<b>COMMAND · NAVIGATION</b>   " + (t != null && t.OperatorName != null ? t.OperatorName + ": " + StationTerminal.HelmSkill + " " + b.PilotSkill : "") +
                             "   ·   range " + Km(b.Range) + (b.Range > b.WeaponRange ? " <color=#E64033>(out of weapon range)</color>" : "") +
                             "   ·   fuel " + (fuelPct < 20f ? "<color=#E64033>" + Mathf.RoundToInt(fuelPct) + "%</color>" : Mathf.RoundToInt(fuelPct) + "%"));
 
@@ -252,7 +252,7 @@ namespace Rambler.Crew.Battle
                 b.Course == Course.Orbit ? "orbit at " + Km(b.OrbitRange) :
                 b.Course == Course.CloseIn ? "close in to " + Km(b.CloseRange) :
                 b.Course == Course.KeepAway ? "keep away at " + Km(b.AwayRange) : "all stop";
-            string helm = !b.CanSteer ? "\n<color=#E64033>" + (b.Fuel <= 0f ? "Out of fuel: drifting." : b.IsDamaged(Station.Navigation) ? "Navigation damaged: drifting." : "The helm isn't answering: drifting.") + "</color>" : "";
+            string helm = !b.CanSteer ? "\n<color=#E64033>" + (b.Fuel <= 0f ? "Out of fuel: drifting." : b.IsDamaged(Station.Command) ? "Command damaged: drifting." : "The helm isn't answering: drifting.") + "</color>" : "";
             Set(infoText, "Course: <b>" + course + "</b>\nSpeed " + (me != null ? Mathf.RoundToInt(me.Speed) : 0) + " / " + (me != null ? Mathf.RoundToInt(me.maxSpeed) : 0) +
                           "   ·   evading <b>" + Mathf.RoundToInt(b.Evade * 100f) + "%</b>" + (b.Evading ? "  <color=#59CC73>+ burn " + Mathf.RoundToInt(b.EvadeChance * 100f) + "% dodge</color>" : "") + helm);
 
@@ -276,7 +276,7 @@ namespace Rambler.Crew.Battle
             }
             if (evadeBar != null) evadeBar.fillAmount = b.EvadeCharge;
 
-            float nav = b.Effect(Station.Navigation);
+            float nav = b.HelmEffect;
             Set(jumpLabel, b.Escaping ? "CANCEL JUMP\n<size=60%>" + Mathf.RoundToInt(b.EscapeCharge * 100f) + "%" + (nav > 0f ? "" : " · no power") + "</size>"
                                       : "PLOT JUMP\n<size=60%>" + Mathf.RoundToInt(b.EscapeCharge * 100f) + "% charged</size>");
             if (jumpBar != null) jumpBar.fillAmount = b.EscapeCharge;

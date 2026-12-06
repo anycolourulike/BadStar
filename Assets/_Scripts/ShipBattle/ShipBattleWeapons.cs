@@ -57,7 +57,7 @@ namespace Rambler.Crew.Battle
 
     //The ship-to-ship fight on the tactical map (the ShipBattle partial). Both ships are lights moving over the Titan
     //surface: Navigation flies us (ShipBattleNavigation; faster = harder to hit, more fuel), the enemy circles the other
-    //way. The Weapons station scans the enemy (its rooms and systems show on the target picture once scanned), then
+    //way. The Command station scans the enemy (its rooms and systems show on the target picture once scanned), then
     //fires missiles and rockets at the hull or at a room. Each shot's chance falls with the target's speed and range
     //and rises with the gunner's skill; aiming at a room is harder than the hull, and an unscanned ship can only be hit
     //in the hull. A better gunner can pick out more rooms. Projectiles fly on the map (Missile and Rocket Behavior)
@@ -146,7 +146,6 @@ namespace Rambler.Crew.Battle
         public bool EnemyBridgeDown => bridgeDown > 0f;
         public float WeaponRange => weaponRange;
         public float Range => HasTacticalMap ? Vector3.Distance(space.playerShip.Position, space.enemyShip.Position) : weaponRange * 0.5f;
-        public int GunnerSkill { get { var t = Terminal(Station.Weapons); return t != null ? t.OperatorSkill : 0; } }
 
         void WeaponsStart()
         {
@@ -170,14 +169,14 @@ namespace Rambler.Crew.Battle
 
         void WeaponsUpdate(float dt)
         {
-            bool manned = IsManned(Station.Weapons);
-            float eff = Effect(Station.Weapons);
+            bool manned = IsManned(Station.Command);
+            float eff = GunEffect;
             foreach (var l in launchers)
                 if (manned && l.HasAmmo) l.charge = Mathf.Min(1f, l.charge + eff * dt / Mathf.Max(0.5f, l.reloadSeconds));
 
             if (Scanning && manned)
             {
-                ScanProgress = Mathf.Min(1f, ScanProgress + CrewFactor(Station.Weapons) * dt / Mathf.Max(0.5f, scanSeconds));
+                ScanProgress = Mathf.Min(1f, ScanProgress + GunCrew * dt / Mathf.Max(0.5f, scanSeconds));
                 if (ScanProgress >= 1f)
                 {
                     Scanning = false;
@@ -188,8 +187,8 @@ namespace Rambler.Crew.Battle
 
             if (bridgeDown > 0f && (bridgeDown -= dt) <= 0f) { EnemyBridge = Mathf.Max(EnemyBridge, enemySystemHealth / 2); Log("The " + enemyName + "'s bridge is back in action."); }
 
-            //Crew at Weapons (not you) scan, then fire whatever is loaded at their chosen target
-            if (manned && eff > 0f && !IsPlayerControlled(Station.Weapons)) AutoGunner();
+            //Crew at Command (and your own character while you steer) scan, then fire whatever is loaded at their chosen target
+            if (manned && eff > 0f && !PlayerGunning) AutoGunner();
 
             Manoeuvre(dt);
         }
@@ -198,7 +197,7 @@ namespace Rambler.Crew.Battle
 
         public bool StartScan()
         {
-            if (Scanned || Scanning || !IsManned(Station.Weapons)) return false;
+            if (Scanned || Scanning || !IsManned(Station.Command)) return false;
             Scanning = true;
             ScanProgress = 0f;
             Log("Scanning the " + enemyName + "...");
@@ -225,14 +224,14 @@ namespace Rambler.Crew.Battle
         {
             if (State != BattleState.Fighting) return "battle over";
             if (Boarding) return "docked";
-            if (BreakerNote(ShipSystem.Weapons) != null) return "weapons " + BreakerNote(ShipSystem.Weapons);
-            if (!IsManned(Station.Weapons) || Effect(Station.Weapons) <= 0f) return IsDamaged(Station.Weapons) ? "weapons damaged" : "no power";
+            if (BreakerNote(ShipSystem.Command) != null) return "command " + BreakerNote(ShipSystem.Command);
+            if (!IsManned(Station.Command) || GunEffect <= 0f) return IsDamaged(Station.Command) ? "command damaged" : "no power";
             if (IsDrone(l) && BreakerNote(ShipSystem.Drones) != null) return "drones " + BreakerNote(ShipSystem.Drones);
-            if (GunnerSkill < l.minSkill) return "needs Weapons skill " + l.minSkill;
+            if (GunnerSkill < l.minSkill) return "needs Firearms " + l.minSkill;
             if (IsDrone(l) && DroneOut(l)) return "drone out " + Mathf.CeilToInt(DroneLeft(l)) + "s";
             if (!l.HasAmmo) return IsDrone(l) ? "no drones left" : "no rounds";
             if (Range > RangeOf(l)) return "out of range";
-            if (!l.Charged) return "reloading " + Mathf.CeilToInt((1f - l.charge) * l.reloadSeconds / Mathf.Max(0.1f, Effect(Station.Weapons))) + "s";
+            if (!l.Charged) return "reloading " + Mathf.CeilToInt((1f - l.charge) * l.reloadSeconds / Mathf.Max(0.1f, GunEffect)) + "s";
             return null;
         }
 

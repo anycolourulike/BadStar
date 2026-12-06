@@ -72,9 +72,12 @@ namespace Rambler.Crew.Battle
                             (!b.LifeSupportOnline ? "     <color=#73D9F2>LIFE SUPPORT DOWN</color>" : "") +
                             (b.CratesLost > 0 ? "     <color=#E64033>Cargo lost: " + b.CratesLost + "</color>" : ""));
 
-            for (int i = 0; i < 4; i++)
+            //One chip per station (Command, Engines, Systems); chips built for the old four-station layout are hidden
+            for (int i = Stations.All.Length; i < stationChips.Length; i++)
+                if (stationChips[i] != null && stationChips[i].gameObject.activeSelf) stationChips[i].gameObject.SetActive(false);
+            for (int i = 0; i < Stations.All.Length; i++)
             {
-                var s = (Station)i;
+                var s = Stations.All[i];
                 var t = b.Terminal(s);
                 string who = t != null ? t.OperatorName : null;
                 bool dmg = b.IsDamaged(s);
@@ -89,7 +92,7 @@ namespace Rambler.Crew.Battle
                 string off = sys.HasValue ? b.BreakerNote(sys.Value) : null;
                 string line = taken ? "TAKEN BY BOARDERS" : dmg ? "DAMAGED" : off != null ? off.ToUpperInvariant() : who == null ? "empty" : who + (t.PlayerControlled ? " (you)" : " (AI)") + (t.Contested ? " FIGHTING" : "");
                 if (i < stationTexts.Length)
-                    Set(stationTexts[i], "<b>" + (s == Station.Systems ? "SYSTEMS" : s.ToString().ToUpperInvariant()) + "</b>  " + Mathf.RoundToInt(b.Effect(s) * 100f) + "%\n" + line);
+                    Set(stationTexts[i], "<b>" + s.ToString().ToUpperInvariant() + "</b>  " + Mathf.RoundToInt(b.Effect(s) * 100f) + "%\n" + line);
             }
             Set(logText, b.LastLog);
 
