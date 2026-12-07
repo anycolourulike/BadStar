@@ -13,8 +13,8 @@ MonoBehaviour:
   m_Name: Shotgun
   m_EditorClassIdentifier: 
   animatorOverride: {fileID: 0}
-  activeWeapon: {fileID: 65811528693937898, guid: 1bb9496b788c5f942addc5b4919f84da, type: 3}
-  equippedPrefab: {fileID: 8965517654595569865, guid: 1bb9496b788c5f942addc5b4919f84da, type: 3}
+  activeWeapon: {fileID: 65811528693937898, guid: 0df072c543cb00a4ea0319b5e591adc1, type: 3}
+  equippedPrefab: {fileID: 8965517654595569865, guid: 0df072c543cb00a4ea0319b5e591adc1, type: 3}
   projectile: {fileID: 5524526560787664376, guid: f5c72e996a84eb24fb61120896fba377, type: 3}
   weaponTitle: Shotgun
   isGrenadeLauncher: 0
@@ -23,12 +23,16 @@ MonoBehaviour:
   isRifle: 1
   isMelee: 0
   isEMP: 0
-  fireInterval: 0.6
-  magazineSize: 0
-  maxReserve: 0
+  fireInterval: 0.3
+  magazineSize: 2
+  maxReserve: 40
+  burstShots: {x: 1, y: 2}
+  burstPause: {x: 0, y: 0}
+  baseSpread: 0
+  kickPerShot: 4.5
   itemID: f244564d-2176-4383-abaf-7c8257e6e8ee
-  displayName: Shotgun
-  description: 
+  displayName: Double Barrel Shotgun
+  description: Two barrels, two shells, then reload. Devastating up close.
   icon: {fileID: 21300000, guid: 5a7e20334b9f0df418e251086e3b9e2b, type: 3}
   pickup: {fileID: 7979591142669461427, guid: 1eb949d48f39e0445ad3efe12a92faac, type: 3}
   stackable: 1
