@@ -20,7 +20,7 @@ namespace Rambler.Control
     //  Berserker  charges the nearest enemy and keeps shooting, no cover, no orders
     //A broken character can't be selected; if the one you're controlling breaks, control passes to a steady
     //squadmate (or, if there's none, you get it back when they calm down).
-    //Added to every human squad member by PlayerSelector.AddPlayer.
+    //Added to every human squad member by PlayerSelector.AddPlayer, except Rambler, who never breaks.
     //Enemies (tagged Enemy when it's added) work the same way from their side: their foes are the squad, their friends
     //the other enemies near them, and their temperament is rolled when they spawn. While one is broken its EnemyAI is
     //switched off and this drives it. ShipBattle adds it to boarders and the crew of a ship you board.
@@ -29,7 +29,7 @@ namespace Rambler.Control
     {
         public static event Action<Morale> StateChanged;
 
-        [Tooltip("Used when the character has no CharacterDefinition (e.g. Rambler).")]
+        [Tooltip("Used when the character has no CharacterDefinition.")]
         [SerializeField] Temperament temperament = Temperament.Berserker;
         [Tooltip("Enemies: the chance one rolls Coward when it spawns (Berserker otherwise).")]
         [Range(0f, 1f)] [SerializeField] float enemyCowardChance = 0.6f;

@@ -169,7 +169,7 @@ namespace Rambler.Crew.Battle
 
         void WeaponsUpdate(float dt)
         {
-            bool manned = IsManned(Station.Command);
+            bool manned = IsManned(Station.Command) || RemoteLink; //Over the remote link the ship AI loads and fires an empty Command
             float eff = GunEffect;
             foreach (var l in launchers)
                 if (manned && l.HasAmmo) l.charge = Mathf.Min(1f, l.charge + eff * dt / Mathf.Max(0.5f, l.reloadSeconds));

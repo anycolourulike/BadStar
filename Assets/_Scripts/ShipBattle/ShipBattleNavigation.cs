@@ -164,7 +164,7 @@ namespace Rambler.Crew.Battle
             pilotSeen.RemoveWhere(x => x == null);
             if (EvadeLeft > 0f) EvadeLeft = Mathf.Max(0f, EvadeLeft - dt);
             if (EvadeCooldownLeft > 0f) EvadeCooldownLeft = Mathf.Max(0f, EvadeCooldownLeft - dt);
-            if (IsManned(Station.Command) && !IsPlayerControlled(Station.Command)) AutoPilot();
+            if (IsManned(Station.Command) && !PlayerSteering) AutoPilot();
 
             //Damaged, taken or dry, the ship drifts to a stop on its last heading
             float want = 0f, boost = 1f;

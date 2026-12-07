@@ -11,7 +11,9 @@ namespace Rambler.Crew.Battle
     //each room showing its alerts (fire, breach, intruders, EMP, damage, no power, low oxygen). Tap a room to see what
     //it does and what's wrong, then act: seal or open its doors, vent its air (kills fires, and boarders' breathing)
     //or let it back in, or send a crew member there (crew in a room fight its fire, patch its breach and repair its
-    //station by hand). Only the active player standing at the Systems station can open it; the battle runs on.
+    //station by hand). The active player opens it standing at the Systems station, or from Command as its SHIP SYSTEMS
+    //tab (at the console or over the remote link). The battle bar (hulls, timers, station chips) sits along the top,
+    //moved in by ShipBattleHUD. The battle runs on.
     //Built by Tools > Company > Build Ship Battle.
     public class SystemsScreen : MonoBehaviour
     {
@@ -71,6 +73,9 @@ namespace Rambler.Crew.Battle
         float timer;
 
         public bool IsOpen => window != null && window.activeSelf;
+        //Open as the Command screen's SHIP SYSTEMS tab rather than from the Systems console
+        public bool OpenViaCommand => IsOpen && viaCommand;
+        bool viaCommand;
         static ShipBattle Battle => ShipBattle.Instance;
 
         void Awake()
@@ -111,12 +116,28 @@ namespace Rambler.Crew.Battle
         {
             var b = Battle;
             if (window == null || b == null || !b.IsPlayerControlled(Station.Systems)) return;
+            Show(false);
+        }
+
+        //The Command screen's SHIP SYSTEMS tab
+        public void OpenFromCommand()
+        {
+            var b = Battle;
+            if (window == null || b == null || !b.CanCommand) return;
+            Show(true);
+        }
+
+        void Show(bool fromCommand)
+        {
+            var b = Battle;
+            viaCommand = fromCommand;
             window.SetActive(true);
             SetUpCamera();
             BuildZones();
             if (actionText != null) actionText.text = "";
             if (b != hooked) { Unhook(); hooked = b; b.RoomHit += OnRoomHit; }
             Refresh();
+            BridgeTabs.Show(closeButton, headerText, CommandTab.Systems, fromCommand);
         }
 
         public void Close()
@@ -140,7 +161,7 @@ namespace Rambler.Crew.Battle
         {
             if (!IsOpen) return;
             var b = Battle;
-            if (b == null || b.State != BattleState.Fighting || !b.IsPlayerControlled(Station.Systems)) { Close(); return; }
+            if (b == null || b.State != BattleState.Fighting || !(viaCommand ? b.CanCommand : b.IsPlayerControlled(Station.Systems))) { Close(); return; }
             timer += Time.unscaledDeltaTime;
             if (timer >= 0.15f) { timer = 0f; Refresh(); }
             else DrawZones(b); //Keeps the hit flashes smooth
@@ -281,8 +302,8 @@ namespace Rambler.Crew.Battle
             bool systems = b.Effect(Station.Systems) > 0f;
             int fires = b.FireCount, aboard = b.BoardersAlive;
             if (headerText != null)
-                headerText.text = "<b>SHIP SYSTEMS</b>   Hull " + b.Hull + " / " + b.MaxHull +
-                                  "   ·   Life support " + (b.LifeSupportOnline ? "<color=#59CC73>ON</color>" : "<color=#E64033>DOWN</color>") +
+                headerText.text = (viaCommand ? "<b>COMMAND · SHIP SYSTEMS</b>" + NavigationScreen.RemoteTag(b) : "<b>SHIP SYSTEMS</b>") + //Hull is on the battle bar below
+                                  "   Life support " + (b.LifeSupportOnline ? "<color=#59CC73>ON</color>" : "<color=#E64033>DOWN</color>") +
                                   "   ·   Systems " + Mathf.RoundToInt(b.Effect(Station.Systems) * 100f) + "%" +
                                   (fires > 0 ? "   ·   <color=#FF7319>" + fires + " fire" + (fires == 1 ? "" : "s") + "</color>" : "") +
                                   (aboard > 0 ? "   ·   <color=#E64033>" + aboard + " aboard</color>" : "");

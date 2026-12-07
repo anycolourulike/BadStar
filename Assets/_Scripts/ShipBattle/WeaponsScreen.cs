@@ -101,7 +101,7 @@ namespace Rambler.Crew.Battle
         public void Open()
         {
             var b = Battle;
-            if (window == null || b == null || !b.IsPlayerAt(Station.Command)) return;
+            if (window == null || b == null || !b.CanCommand) return;
             window.SetActive(true);
             if (targetPanel != null) targetPanel.SetActive(false);
             if (optionsPanel != null) optionsPanel.SetActive(false);
@@ -121,7 +121,7 @@ namespace Rambler.Crew.Battle
         {
             if (!IsOpen) return;
             var b = Battle;
-            if (b == null || b.State != BattleState.Fighting || !b.IsPlayerAt(Station.Command)) { Close(); return; }
+            if (b == null || b.State != BattleState.Fighting || !b.CanCommand) { Close(); return; }
             timer += Time.unscaledDeltaTime;
             if (timer < 0.15f) return;
             timer = 0f;
@@ -213,7 +213,7 @@ namespace Rambler.Crew.Battle
             if (b == null) return;
             var t = b.Terminal(Station.Command);
             string scan = b.Scanned ? "<color=#59CC73>scanned</color>" : b.Scanning ? "scanning " + Mathf.RoundToInt(b.ScanProgress * 100f) + "%" : "<color=#E64033>not scanned</color>";
-            Set(headerText, "<b>COMMAND · WEAPONS</b>   " + (t != null && t.OperatorName != null ? t.OperatorName + ": " + StationTerminal.GunSkill + " " + b.GunnerSkill : "") +
+            Set(headerText, "<b>COMMAND · WEAPONS</b>" + NavigationScreen.RemoteTag(b) + "   " + (t != null && t.OperatorName != null ? t.OperatorName + ": " + StationTerminal.GunSkill + " " + b.GunnerSkill : b.RemoteLink ? "ship AI gunning" : "") +
                             "   ·   " + b.EnemyName + " " + scan + "   ·   range " + Km(b.Range) + (b.Range > b.WeaponRange ? " <color=#E64033>(too far)</color>" : "") +
                             "   ·   fuel " + Mathf.RoundToInt(b.Fuel / Mathf.Max(1f, b.MaxFuel) * 100f) + "%");
             for (int i = 0; i < launcherTexts.Length; i++)

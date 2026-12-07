@@ -40,6 +40,8 @@ namespace Rambler.Crew.Battle
         [SerializeField] int maxPips = 4;
         [Tooltip("How well an unmanned station works (Command's guns never fire unmanned).")]
         [SerializeField] float unmannedFactor = 0.3f;
+        [Tooltip("How well the ship AI runs an empty Command (helm and guns) while the player commands it over the remote link.")]
+        [SerializeField] float remoteFactor = 0.35f;
         [SerializeField] float reloadSeconds = 8f;
         [Tooltip("Seconds for the escape jump to charge at 100% helm.")]
         [SerializeField] float escapeSeconds = 60f;
@@ -262,7 +264,8 @@ namespace Rambler.Crew.Battle
             if (damaged.Contains(s) || IsEmped(s) || !StationPowered(s)) return 0f;
             var t = Terminal(s);
             if (t != null && t.Hijacked) return 0f;
-            if (t == null || t.Operator == null) return skill == StationTerminal.GunSkill ? 0f : unmannedFactor;
+            if (t == null || t.Operator == null)
+                return s == Station.Command && RemoteLink ? remoteFactor : skill == StationTerminal.GunSkill ? 0f : unmannedFactor;
             int level = skill != null ? t.OperatorSkillIn(skill) : t.OperatorSkill;
             return (0.6f + 0.08f * level) * (t.Contested ? 0.5f : 1f);
         }

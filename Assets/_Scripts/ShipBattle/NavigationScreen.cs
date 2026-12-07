@@ -100,13 +100,16 @@ namespace Rambler.Crew.Battle
         public void Open()
         {
             var b = Battle;
-            if (window == null || b == null || !b.IsPlayerAt(Station.Command)) return;
+            if (window == null || b == null || !b.CanCommand) return;
             window.SetActive(true);
             SetUpMapCamera();
             Hint(b.HasTacticalMap ? "Tap the map to set a course, or pick one below." : "No tactical map in this scene.");
             Refresh();
             BridgeTabs.Show(closeButton, headerText, CommandTab.Navigation);
         }
+
+        //Shown in the header while the player commands from away from the console
+        public static string RemoteTag(ShipBattle b) => b != null && !b.IsPlayerAt(Station.Command) && b.RemoteLink ? "  <color=#59B3FF>REMOTE</color>" : "";
 
         public void Close()
         {
@@ -118,7 +121,7 @@ namespace Rambler.Crew.Battle
         {
             if (!IsOpen) return;
             var b = Battle;
-            if (b == null || b.State != BattleState.Fighting || !b.IsPlayerAt(Station.Command)) { Close(); return; }
+            if (b == null || b.State != BattleState.Fighting || !b.CanCommand) { Close(); return; }
             if (flash > 0f) flash -= Time.unscaledDeltaTime;
             timer += Time.unscaledDeltaTime;
             if (timer < 0.12f) return;
@@ -243,7 +246,7 @@ namespace Rambler.Crew.Battle
             if (boardButton != null && boardButton.gameObject.activeSelf != b.CanBoard) boardButton.gameObject.SetActive(b.CanBoard);
             var me = b.PlayerShip;
             float fuelPct = b.Fuel / Mathf.Max(1f, b.MaxFuel) * 100f;
-            Set(headerText, "<b>COMMAND · NAVIGATION</b>   " + (t != null && t.OperatorName != null ? t.OperatorName + ": " + StationTerminal.HelmSkill + " " + b.PilotSkill : "") +
+            Set(headerText, "<b>COMMAND · NAVIGATION</b>" + RemoteTag(b) + "   " + (t != null && t.OperatorName != null ? t.OperatorName + ": " + StationTerminal.HelmSkill + " " + b.PilotSkill : b.RemoteLink ? "ship AI flying" : "") +
                             "   ·   range " + Km(b.Range) + (b.Range > b.WeaponRange ? " <color=#E64033>(out of weapon range)</color>" : "") +
                             "   ·   fuel " + (fuelPct < 20f ? "<color=#E64033>" + Mathf.RoundToInt(fuelPct) + "%</color>" : Mathf.RoundToInt(fuelPct) + "%"));
 

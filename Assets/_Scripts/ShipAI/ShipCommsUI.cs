@@ -9,6 +9,8 @@ namespace Rambler.Ship
     //(red for critical, amber for warnings, blue for news), and a log window that opens when it's tapped.
     //Sits on the HUD canvas (PlayerCore); builds its own UI at runtime and adds the ShipCommsMonitor that writes the
     //messages. The button only shows in levels with a ship AI or a ship battle, or once a message has arrived.
+    //During a ship battle the log also carries REMOTE COMMAND: WEAPONS, NAVIGATION and SHIP SYSTEMS open the Command screens
+    //from anywhere aboard over the ship AI's link (ShipBattle.BeginRemote).
     public class ShipCommsUI : MonoBehaviour
     {
         [SerializeField] Vector2 buttonPosition = new Vector2(-400f, -116f); //From the top right corner
@@ -28,7 +30,12 @@ namespace Rambler.Ship
         TextMeshProUGUI title;
         TextMeshProUGUI body;
         ScrollRect scroll;
+        RectTransform scrollRect;
+        GameObject remoteRow;
+        readonly Button[] remoteButtons = new Button[3];
+        TextMeshProUGUI remoteNote;
         bool dirty = true;
+        const float RemoteRowHeight = 150f;
 
         public bool IsOpen => window != null && window.activeSelf;
 
@@ -45,12 +52,13 @@ namespace Rambler.Ship
 
         void Update()
         {
-            bool wanted = ShipAI.Instance != null || Rambler.Crew.Battle.ShipBattle.Instance != null || ShipComms.Messages.Count > 0;
+            bool wanted = (ShipAI.Instance != null || Rambler.Crew.Battle.ShipBattle.Instance != null || ShipComms.Messages.Count > 0) && !FullScreenUp();
             if (button.gameObject.activeSelf != wanted) button.gameObject.SetActive(wanted);
             if (!wanted && IsOpen) Close();
 
             if (IsOpen && ShipComms.Unread > 0) ShipComms.MarkAllRead(); //New messages while it's open count as read
             if (dirty) { dirty = false; Refresh(); }
+            if (IsOpen) RefreshRemote();
 
             //Flash while there's something unread
             var level = ShipComms.UnreadLevel;
@@ -73,6 +81,37 @@ namespace Rambler.Ship
         }
 
         public void Close() { window.SetActive(false); }
+
+        //A Command or Systems screen covers the HUD: the button would sit on top of it
+        static bool FullScreenUp() =>
+            (Rambler.Crew.Battle.NavigationScreen.Instance != null && Rambler.Crew.Battle.NavigationScreen.Instance.IsOpen) ||
+            (Rambler.Crew.Battle.WeaponsScreen.Instance != null && Rambler.Crew.Battle.WeaponsScreen.Instance.IsOpen) ||
+            (Rambler.Crew.Battle.SystemsScreen.Instance != null && Rambler.Crew.Battle.SystemsScreen.Instance.IsOpen);
+
+        void RefreshRemote()
+        {
+            var b = Rambler.Crew.Battle.ShipBattle.Instance;
+            bool show = b != null && b.State == Rambler.Crew.Battle.BattleState.Fighting;
+            if (remoteRow.activeSelf != show)
+            {
+                remoteRow.SetActive(show);
+                scrollRect.offsetMin = new Vector2(28f, show ? 24f + RemoteRowHeight : 24f);
+            }
+            if (!show) return;
+            string blocked = b.RemoteBlocked;
+            foreach (var rb in remoteButtons) if (rb != null) rb.interactable = blocked == null;
+            remoteNote.text = blocked == null
+                ? "<b>REMOTE COMMAND</b>   " + (b.IsManned(Rambler.Crew.Battle.Station.Command) ? "orders go to " + b.Terminal(Rambler.Crew.Battle.Station.Command).OperatorName + " at Command" : "nobody at Command: the ship AI flies and fires")
+                : "<b>REMOTE COMMAND</b>   <color=#E64033>offline: " + blocked + "</color>";
+        }
+
+        void OpenRemote(Rambler.Crew.Battle.CommandTab tab)
+        {
+            var b = Rambler.Crew.Battle.ShipBattle.Instance;
+            if (b == null || !b.BeginRemote()) return;
+            Close();
+            Rambler.Crew.Battle.BridgeTabs.SwitchTo(tab);
+        }
 
         void Toggle() { if (IsOpen) Close(); else Open(); }
 
@@ -160,6 +199,7 @@ namespace Rambler.Ship
             view.offsetMin = new Vector2(28f, 24f); view.offsetMax = new Vector2(-28f, -110f);
             view.gameObject.AddComponent<RectMask2D>();
             view.gameObject.AddComponent<Image>().color = new Color(0f, 0f, 0f, 0.01f); //Catches drags for scrolling
+            scrollRect = view;
             scroll = view.gameObject.AddComponent<ScrollRect>();
             scroll.horizontal = false;
             scroll.movementType = ScrollRect.MovementType.Clamped;
@@ -176,6 +216,33 @@ namespace Rambler.Ship
 
             body = NewText("Messages", content, "", 32, TextAlignmentOptions.TopLeft);
             body.enableWordWrapping = true;
+
+            //REMOTE COMMAND row along the bottom (battles only)
+            var row = NewRect("RemoteCommand", w);
+            row.anchorMin = Vector2.zero; row.anchorMax = new Vector2(1f, 0f); row.pivot = new Vector2(0.5f, 0f);
+            row.offsetMin = new Vector2(28f, 20f); row.offsetMax = new Vector2(-28f, 20f + RemoteRowHeight - 10f);
+            remoteRow = row.gameObject;
+            remoteNote = NewText("Note", row, "REMOTE COMMAND", 26, TextAlignmentOptions.MidlineLeft);
+            var nrt = remoteNote.rectTransform;
+            nrt.anchorMin = new Vector2(0f, 1f); nrt.anchorMax = Vector2.one; nrt.pivot = new Vector2(0.5f, 1f); nrt.sizeDelta = new Vector2(0f, 40f);
+            var tabs = Rambler.Crew.Battle.BridgeTabs.Tabs;
+            for (int i = 0; i < tabs.Length; i++)
+            {
+                var tab = tabs[i];
+                var brt = NewRect(tab.ToString(), row);
+                brt.anchorMin = new Vector2(i / 3f, 0f); brt.anchorMax = new Vector2((i + 1) / 3f, 0f); brt.pivot = new Vector2(0.5f, 0f);
+                brt.offsetMin = new Vector2(i == 0 ? 0f : 8f, 0f); brt.offsetMax = new Vector2(i == 2 ? 0f : -8f, 90f);
+                var img = brt.gameObject.AddComponent<Image>();
+                img.color = Rambler.Crew.Battle.BridgeTabs.ColorFor(tab);
+                var btn = brt.gameObject.AddComponent<Button>();
+                var colors = btn.colors; colors.disabledColor = new Color(0.35f, 0.35f, 0.35f, 0.6f); btn.colors = colors;
+                btn.onClick.AddListener(() => OpenRemote(tab));
+                remoteButtons[i] = btn;
+                var label = NewText("Label", brt, Rambler.Crew.Battle.BridgeTabs.LabelFor(tab), 32, TextAlignmentOptions.Center);
+                label.fontStyle = FontStyles.Bold;
+                Stretch(label.rectTransform);
+            }
+            remoteRow.SetActive(false);
             window.SetActive(false);
         }
 

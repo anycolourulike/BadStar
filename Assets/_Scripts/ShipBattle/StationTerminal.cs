@@ -259,7 +259,7 @@ namespace Rambler.Crew.Battle
         protected override bool HasScreen => station == Station.Systems ? SystemsScreen.Find() != null || Map != null : UsesTacticalScreens || StationScreen.Find() != null;
         protected override bool ScreenOpen => station == Station.Systems
             ? (SystemsScreen.Find() != null ? SystemsScreen.Find().IsOpen : Map != null && Map.IsOpen)
-            : UsesTacticalScreens ? NavigationScreen.Find().IsOpen || WeaponsScreen.Find().IsOpen || ShipBattleHUD.StatusOpen
+            : UsesTacticalScreens ? NavigationScreen.Find().IsOpen || WeaponsScreen.Find().IsOpen || (SystemsScreen.Find() != null && SystemsScreen.Find().OpenViaCommand)
             : StationScreen.Find() != null && StationScreen.Find().IsOpenFor(this);
 
         //The active player is at Command with the Weapons side open (they aim by hand; otherwise their character fires on its own)

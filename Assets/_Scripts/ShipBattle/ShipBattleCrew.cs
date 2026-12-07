@@ -59,10 +59,59 @@ namespace Rambler.Crew.Battle
         public bool IsPlayerAt(Station s) => IsPlayerControlled(s);
         //The active player is at Command with the Weapons screen up, aiming by hand. While they're on Navigation their
         //character still fires the guns on its own.
-        public bool PlayerGunning { get { var t = Terminal(Station.Command); return t != null && t.PlayerControlled && t.WeaponsScreenOpen; } }
+        public bool PlayerGunning { get { var t = Terminal(Station.Command); return t != null && (t.PlayerControlled || RemoteLink) && t.WeaponsScreenOpen; } }
+
+        // ---------- Remote command ----------
+        //The player runs the Command screens from anywhere aboard over the ship AI's comms link (ShipCommsUI). Whoever
+        //mans Command carries the orders out with their own skills; an empty Command is flown and gunned by the ship AI
+        //itself at remoteFactor. The link holds while a Command screen is open and drops when they're all closed.
+        public bool RemoteLink { get; private set; }
+        bool remoteAnnounced;
+
+        //Why the link can't open right now, or null when it can
+        public string RemoteBlocked
+        {
+            get
+            {
+                if (State != BattleState.Fighting) return "no battle";
+                if (Rambler.Ship.ShipComms.Hostile) return "the ship AI isn't ours";
+                if (Terminal(Station.Command) == null) return "no Command station";
+                if (IsHijacked(Station.Command)) return "boarders hold Command";
+                if (damaged.Contains(Station.Command)) return "Command is damaged";
+                return null;
+            }
+        }
+        public bool CanUseRemote => RemoteBlocked == null;
+
+        public bool BeginRemote()
+        {
+            if (!CanUseRemote) return false;
+            RemoteLink = true;
+            if (!remoteAnnounced)
+            {
+                remoteAnnounced = true;
+                Rambler.Ship.ShipComms.Send(IsManned(Station.Command) ? "Remote link open. I'll relay your orders to " + Terminal(Station.Command).OperatorName + " at Command."
+                                                                      : "Remote link open. Nobody is at Command, so I'll fly and fire myself. Don't expect miracles.", Rambler.Ship.CommsLevel.Info);
+            }
+            return true;
+        }
+
+        //The Command screens may be used: at the console, or over the remote link
+        public bool CanCommand => State == BattleState.Fighting && (IsPlayerAt(Station.Command) || (RemoteLink && CanUseRemote));
+        //The player is steering (at the console, or with Navigation up over the link), so the crew's autopilot keeps off
+        public bool PlayerSteering => IsPlayerControlled(Station.Command) || (RemoteLink && NavigationScreen.Instance != null && NavigationScreen.Instance.IsOpen);
+
+        void RemoteUpdate()
+        {
+            if (!RemoteLink) return;
+            bool open = (NavigationScreen.Instance != null && NavigationScreen.Instance.IsOpen) ||
+                        (WeaponsScreen.Instance != null && WeaponsScreen.Instance.IsOpen) || (SystemsScreen.Instance != null && SystemsScreen.Instance.OpenViaCommand);
+            if (!open || !CanUseRemote) RemoteLink = false;
+        }
 
         void CrewUpdate(float dt)
         {
+            RemoteUpdate();
             Practice(dt);
             StationAI(dt);
             Takeovers(dt);
@@ -96,7 +145,7 @@ namespace Rambler.Crew.Battle
                 var s = t.Station;
                 if (t.Operator == null || damaged.Contains(s)) continue;
                 //The player at Command steers by hand, but their character keeps picking targets unless they're on the Weapons screen
-                if (t.PlayerControlled && (s != Station.Command || PlayerGunning)) continue;
+                if (s == Station.Command ? PlayerSteering && PlayerGunning : t.PlayerControlled) continue;
                 aiTimers.TryGetValue(s, out float timer);
                 timer -= dt;
                 if (timer > 0f) { aiTimers[s] = timer; continue; }
@@ -106,8 +155,8 @@ namespace Rambler.Crew.Battle
                 switch (s)
                 {
                     case Station.Command:
-                        if (!t.PlayerControlled) ThinkNavigation();
-                        ThinkWeapons();
+                        if (!PlayerSteering) ThinkNavigation();
+                        if (!PlayerGunning) ThinkWeapons();
                         break;
                     case Station.Engines: ThinkEngines(); break;
                     case Station.Systems: ThinkSystems(); break;
