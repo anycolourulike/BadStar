@@ -227,7 +227,7 @@ namespace Rambler.Combat
             }
             else if(!this.gameObject.CompareTag("Player"))
             {
-                mover.CancelNav();  //Trait Run & Gun Enemy Stands Still
+                if (coverUser == null || !coverUser.Repositioning) mover.CancelNav();  //Trait Run & Gun Enemy Stands Still (not while stepping onto its cover spot)
                 AttackBehaviour();
             }
             else

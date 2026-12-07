@@ -22,8 +22,23 @@ namespace Rambler.Combat
         [SerializeField] float turnSpeed = 540f;
         [Tooltip("High cover: how far the character steps past the edge to shoot.")]
         [SerializeField] float stepOut = 0.6f;
-        [Tooltip("Step out past a tall cover's edge with guns that have lean-out clips (TacticalMoves): the lean does the rest.")]
-        [SerializeField] float leanStepOut = 0.25f;
+        [Tooltip("Wall-facing tall cover (TacticalMoves pistol / SMG): how far sideways the lean-out clip carries the gun " +
+                 "(x pistol, y SMG). The character hides and leans from one spot, just far enough along the wall for the gun " +
+                 "to clear the edge, so popping out to shoot needs no step at all.")]
+        [SerializeField] Vector2 leanReach = new Vector2(0.55f, 0.35f);
+        [Tooltip("Extra clearance (m) past the wall's edge for the leaning gun.")]
+        [SerializeField] float leanClearance = 0.05f;
+        [Tooltip("Getting onto the cover spot (or stepping out to shoot) further than this is walked, with the feet moving, " +
+                 "instead of sliding the body there in the cover pose.")]
+        [SerializeField] float walkRepositionOver = 0.15f;
+        [Tooltip("Walking pace (m/s) for those short repositions.")]
+        [SerializeField] float repositionSpeed = 1.0f;
+        bool repositioning;
+        Vector3 repositionTarget;
+        float repositionSince;
+        float slideOnlyUntil;
+        /// <summary>Walking a short way onto (or out from) the cover spot: Fighter must not cancel the move.</summary>
+        public bool Repositioning => repositioning;
         [Tooltip("Tall cover with lean-out clips: the target must be within these angles (degrees from straight at the wall, " +
                  "positive towards the open edge) to shoot leaning out while still facing the wall. Outside them the " +
                  "character steps out and turns to face the target instead.")]
@@ -168,8 +183,9 @@ namespace Rambler.Combat
 
         void HoldCover()
         {
-            //Heading somewhere else: give the cover up
-            bool leaving = !agent.isStopped && agent.hasPath && !agent.pathPending &&
+            //Heading somewhere else: give the cover up (but not for its own short walk onto the spot)
+            bool ownWalk = repositioning && Flat(agent.destination - repositionTarget).sqrMagnitude < 0.04f;
+            bool leaving = !ownWalk && !agent.isStopped && agent.hasPath && !agent.pathPending &&
                            agent.remainingDistance > current.Radius + 0.3f && agent.velocity.sqrMagnitude > 0.09f;
             if (leaving)
             {
@@ -177,10 +193,11 @@ namespace Rambler.Combat
                 return;
             }
 
-            //Slide onto the point and settle into the pose, unless busy shooting (Fighter faces the target).
+            //Walk onto the spot (a last few cm slide) and settle into the pose, unless busy shooting (Fighter faces the target).
             //Low cover: crouch facing the cover.
-            //High cover with lean-out clips (TacticalMoves pistol / SMG): face the wall, peeking past the edge; to shoot,
-            //shuffle to the edge and lean the gun out round it, still facing the wall (if the target is round that edge).
+            //High cover with lean-out clips (TacticalMoves pistol / SMG): face the wall from a spot just far enough along it
+            //for the gun to clear the edge; to shoot, lean the gun out round it from that same spot, still facing the wall
+            //(if the target is round that edge).
             //High cover otherwise (rifles, or a target the lean can't reach): back to the wall; to shoot, step out past
             //the edge and turn to face the target.
             bool hasTarget = fighter != null && fighter.EnemyPos != null;
@@ -192,9 +209,41 @@ namespace Rambler.Combat
             bool wallFacing = !low && leanClips;
             LeanAiming = wallFacing && shooting && InLeanCone(current, fighter.EnemyPos.position);
             ownCornerClips = !low && shooting && !LeanAiming;
-            if (!low && shooting) spot += OpenSide(current) * (LeanAiming ? leanStepOut : stepOut);
+            if (!low)
+            {
+                //Wall-facing: one spot for hiding and leaning out. Otherwise step out past the edge to shoot.
+                if (wallFacing && (!shooting || LeanAiming)) spot += OpenSide(current) * LeanOffset(current, fighter.weaponConfig.CoverAnimSet);
+                else if (shooting) spot += OpenSide(current) * stepOut;
+            }
             Vector3 offset = spot - transform.position;
             offset.y = 0f;
+            //Far from the spot: walk there (cover pose released, so the feet step) rather than slide
+            //(Gives up after a while if something keeps stopping the walk, and slides the rest as before)
+            if (!repositioning) repositionSince = Time.time;
+            if (repositioning && Time.time - repositionSince > 2.5f) slideOnlyUntil = Time.time + 1.5f;
+            bool walkTimedOut = Time.time < slideOnlyUntil;
+            if (offset.magnitude > walkRepositionOver && mover != null && !PoseSuspended && !walkTimedOut)
+            {
+                bool walkStalled = agent.isStopped || (!agent.hasPath && !agent.pathPending); //e.g. stopped for a throw
+                if (!repositioning || walkStalled || Flat(repositionTarget - spot).sqrMagnitude > 0.01f)
+                {
+                    mover.MoveTo(spot, Mathf.Clamp01(repositionSpeed / Mathf.Max(0.1f, mover.maxSpeed)));
+                    repositionTarget = spot;
+                }
+                repositioning = true;
+                if (!shooting || LeanAiming)
+                {
+                    var walkFace = Quaternion.LookRotation(Flat(low || wallFacing ? current.Facing : -current.Facing));
+                    transform.rotation = Quaternion.RotateTowards(transform.rotation, walkFace, turnSpeed * Time.deltaTime);
+                }
+                SetParams(false, false, false, false, false);
+                return;
+            }
+            if (repositioning)
+            {
+                repositioning = false;
+                if (agent.hasPath) agent.ResetPath(); //Arrived: stand on the spot
+            }
             if (offset.sqrMagnitude > 0.0004f) agent.Move(offset * Mathf.Min(1f, snapSpeed * Time.deltaTime));
             if (!shooting || LeanAiming)
             {
@@ -322,6 +371,7 @@ namespace Rambler.Combat
             phaseEnds = 0f;
             LeanAiming = false;
             ownCornerClips = false;
+            repositioning = false;
             SetParams(false, false, false, false, false);
         }
 
@@ -339,6 +389,15 @@ namespace Rambler.Combat
             if (hasPistol) anim.SetFloat(CoverPistol, fighter != null && fighter.weaponConfig != null && fighter.weaponConfig.isPistol ? 1f : 0f);   //one-handed guns lean out with the pistol pose
         }
 
+        //How far along the wall from the point to stand so the leaning gun just clears the edge (0 when it already does)
+        float LeanOffset(CoverPoint point, int set)
+        {
+            float edge = point.OpenEdge;
+            if (edge <= 0f) return 0f; //No edge found (or no wall): lean from the point itself
+            float reach = set == 2 ? leanReach.y : leanReach.x;
+            return Mathf.Clamp(edge + leanClearance - reach, 0f, stepOut);
+        }
+
         //Can a character facing this tall cover's wall lean out past its open edge and reach the target?
         //Angle from straight at the wall, positive towards the open edge.
         bool InLeanCone(CoverPoint point, Vector3 target)
@@ -346,7 +405,10 @@ namespace Rambler.Combat
             Vector3 to = Flat(target - point.transform.position);
             float a = Vector3.SignedAngle(Flat(point.Facing), to, Vector3.up);
             if (point.Side == CoverPoint.CoverSide.Left) a = -a;
-            return a >= leanCone.x && a <= leanCone.y;
+            //Already leaning: a 10 degree margin, so a target on the cone's edge doesn't flip it between leaning
+            //and stepping out (each flip is a walk to a different spot)
+            float margin = LeanAiming ? 10f : 0f;
+            return a >= leanCone.x - margin && a <= leanCone.y + margin;
         }
 
         //Direction of the open edge of high cover. Side is given as seen when facing the cover.

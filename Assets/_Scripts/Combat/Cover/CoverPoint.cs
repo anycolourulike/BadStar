@@ -30,6 +30,41 @@ namespace Rambler.Combat
         public GameObject Occupant { get; private set; }
         public bool IsFree => Occupant == null;
 
+        float openEdge = -2f; //-2 = not measured yet
+
+        /// <summary>High cover: how far (m) the wall's open edge is from this point, sideways towards the open side
+        /// (0 if no wall is found ahead, -1 if the wall runs on past 1.5 m). Measured once with raycasts.</summary>
+        public float OpenEdge
+        {
+            get
+            {
+                if (openEdge < -1.5f) openEdge = MeasureOpenEdge();
+                return openEdge;
+            }
+        }
+
+        float MeasureOpenEdge()
+        {
+            Vector3 f = transform.forward; f.y = 0f;
+            if (f.sqrMagnitude < 0.0001f) return 0f;
+            f.Normalize();
+            Vector3 right = Vector3.Cross(Vector3.up, f).normalized;
+            Vector3 open = side == CoverSide.Left ? -right : right;
+            Vector3 origin = transform.position + Vector3.up * 1.3f;
+            if (!WallAhead(origin, f)) return 0f;
+            for (float x = 0.05f; x <= 1.5f; x += 0.05f)
+                if (!WallAhead(origin + open * x, f)) return x;
+            return -1f;
+        }
+
+        //Is there scenery (not a character, not a trigger) within 1.5 m in that direction?
+        static bool WallAhead(Vector3 from, Vector3 dir)
+        {
+            foreach (var hit in Physics.RaycastAll(from, dir, 1.5f, ~0, QueryTriggerInteraction.Ignore))
+                if (hit.collider.GetComponentInParent<UnityEngine.AI.NavMeshAgent>() == null) return true;
+            return false;
+        }
+
         void OnEnable() => all.Add(this);
         void OnDisable()
         {
