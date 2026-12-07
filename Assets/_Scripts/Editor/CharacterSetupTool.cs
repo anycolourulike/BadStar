@@ -129,9 +129,10 @@ namespace Rambler.EditorTools
                     p.outputFolder = "Assets/_Prefabs/Characters/Humans/Squad";
                     break;
                 case CharacterPreset.Civilian:
-                    //An unarmed walker like the Scientist; it has no weapon rig to copy
-                    p.sourceCharacter = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/_Prefabs/Characters/Humans/Scientist/Scientist.prefab");
+                    //An unarmed walker: only Hayes' movement setup (no squad AI, weapons or rig)
+                    p.sourceCharacter = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/_Prefabs/Characters/Humans/Hayes/Hayes.prefab");
                     p.childrenToCopy = new string[0];
+                    p.onlyComponents = new[] { "Animator", "NavMeshAgent", "Rigidbody", "CapsuleCollider", "ActionScheduler", "Mover" };
                     p.characterClass = Rambler.Stats.CharacterClass.Human;
                     p.tag = ""; p.layer = "";
                     p.outputFolder = "Assets/_Prefabs/Characters/Humans/Civilians";
@@ -181,7 +182,7 @@ namespace Rambler.EditorTools
                     copiedChildren.Add(copy);
                 }
 
-                var copiedComponents = CopyRootComponents(source, character, report);
+                var copiedComponents = CopyRootComponents(source, character, report, profile.onlyComponents);
                 foreach (var child in copiedChildren) copiedComponents.AddRange(child.GetComponentsInChildren<Component>(true));
 
                 int remapped = RemapReferences(copiedComponents, source.transform, root, report);
@@ -240,14 +241,17 @@ namespace Rambler.EditorTools
             return null;
         }
 
-        //Copies every root component of the source onto the character, in the source's order
-        static List<Component> CopyRootComponents(GameObject source, GameObject character, StringBuilder report)
+        //Copies the root components of the source onto the character, in the source's order
+        //(all of them, or only the types named in onlyComponents when it has any)
+        static List<Component> CopyRootComponents(GameObject source, GameObject character, StringBuilder report, string[] onlyComponents = null)
         {
             var copied = new List<Component>();
+            bool filtered = onlyComponents != null && onlyComponents.Length > 0;
             foreach (var srcComp in source.GetComponents<Component>())
             {
                 if (srcComp == null) { report.AppendLine("Skipped a missing script on " + source.name + "."); continue; }
                 if (srcComp is Transform) continue;
+                if (filtered && System.Array.IndexOf(onlyComponents, srcComp.GetType().Name) < 0) continue;
 
                 var target = character.GetComponent(srcComp.GetType());
                 ComponentUtility.CopyComponent(srcComp);

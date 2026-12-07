@@ -19,6 +19,8 @@ namespace Rambler.EditorTools
         public GameObject sourceCharacter;
         [Tooltip("Direct children of the source to copy across (weapon rig, target ring, aim target).")]
         public string[] childrenToCopy = { "RigLayers", "SelectionIcon", "targetTransform" };
+        [Tooltip("Only copy root components of these types (class names, e.g. Mover). Empty = copy them all.")]
+        public string[] onlyComponents = new string[0];
 
         [Header("Animation")]
         [Tooltip("Body Animator controller. Leave empty to keep the source's.")]

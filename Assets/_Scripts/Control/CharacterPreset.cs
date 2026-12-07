@@ -8,6 +8,6 @@ namespace Rambler.Control
         Miner,
         Guard,      //Copies AtlasMK3: guard AI, pistol, cover, weapon rig
         Squad,      //Copies Hayes: companion brain, squad controller
-        Civilian    //Copies the Scientist: walks about, no weapon (e.g. a heist target)
+        Civilian    //Copies only Hayes' movement components: walks about, no weapon (e.g. a heist target)
     }
 }
