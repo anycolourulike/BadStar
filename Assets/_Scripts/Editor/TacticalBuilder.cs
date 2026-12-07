@@ -55,8 +55,40 @@ namespace Rambler.EditorTools
             EditorSceneManager.MarkSceneDirty(root.gameObject.scene);
         }
 
-        //Puts the enemy's model next to the tactical map for a moment, renders it from above with its length across
-        //the picture (nose to the right), saves the still and hands it to the tactical space with where the ship sits
+        //A ship model's own up (out of its roof) and nose, as world axes. Height = its thinnest dimension, pointing to the
+        //roof (a child named "Roof"; else away from "Gear"); nose = its longest other dimension, pointing to the cockpit
+        //(a child named "Cockpit"; else away from "Ramp" / "Engine").
+        internal static void ShipAxes(GameObject ship, Bounds all, out Vector3 up, out Vector3 nose)
+        {
+            Vector3[] axes = { Vector3.right, Vector3.up, Vector3.forward };
+            float[] size = { all.size.x, all.size.y, all.size.z };
+            int h = 0; for (int i = 1; i < 3; i++) if (size[i] < size[h]) h = i;
+            int n = -1; for (int i = 0; i < 3; i++) if (i != h && (n < 0 || size[i] > size[n])) n = i;
+            up = axes[h]; nose = axes[n];
+            Vector3? roof = PartCentre(ship, "roof"), gear = PartCentre(ship, "gear");
+            if (roof.HasValue) { if (Vector3.Dot(roof.Value - all.center, up) < 0f) up = -up; }
+            else if (gear.HasValue && Vector3.Dot(gear.Value - all.center, up) > 0f) up = -up;
+            Vector3? cockpit = PartCentre(ship, "cockpit"), tail = PartCentre(ship, "ramp") ?? PartCentre(ship, "engine");
+            if (cockpit.HasValue) { if (Vector3.Dot(cockpit.Value - all.center, nose) < 0f) nose = -nose; }
+            else if (tail.HasValue && Vector3.Dot(tail.Value - all.center, nose) > 0f) nose = -nose;
+        }
+
+        static Vector3? PartCentre(GameObject ship, string part)
+        {
+            foreach (Transform t in ship.GetComponentsInChildren<Transform>(true))
+            {
+                if (t == ship.transform || t.name.ToLowerInvariant().IndexOf(part) < 0) continue;
+                var rs = t.GetComponentsInChildren<Renderer>();
+                if (rs.Length == 0) continue;
+                Bounds b = rs[0].bounds; foreach (var r in rs) b.Encapsulate(r.bounds);
+                return b.center;
+            }
+            return null;
+        }
+
+        //Puts the enemy's model next to the tactical map for a moment, renders it top-down (looking down its own roof)
+        //with its length across the picture (nose to the right), saves the still and hands it to the tactical space
+        //with where the ship sits
         internal static void RenderEnemyPicture(TacticalSpace root)
         {
             var model = AssetDatabase.LoadAssetAtPath<GameObject>(EnemyModel);
@@ -80,12 +112,16 @@ namespace Rambler.EditorTools
                 rt = new RenderTexture(w, h, 24, RenderTextureFormat.ARGB32);
                 cam.targetTexture = rt;
                 cam.aspect = (float)w / h;
-                Vector3 nose = all.size.x > all.size.z ? m.transform.right : m.transform.forward;
-                nose.y = 0f; nose = nose.sqrMagnitude > 0.001f ? nose.normalized : Vector3.forward;
-                cam.transform.rotation = Quaternion.LookRotation(Vector3.down, Vector3.Cross(nose, Vector3.up));
-                cam.transform.position = all.center + Vector3.up * (all.extents.y + 50f);
+                //Top-down, always: look straight down the ship's own "up", nose to the right of the picture.
+                //Models can come in standing on their tail (the Puffin's length runs along world Y), so the axes are
+                //found from the model itself rather than assumed: the thinnest dimension is its height.
+                ShipAxes(m, all, out Vector3 shipUp, out Vector3 nose);
+                Vector3 look = -shipUp;
+                cam.transform.rotation = Quaternion.LookRotation(look, Vector3.Cross(look, nose)); //camera right = nose
+                float depth = Mathf.Abs(Vector3.Dot(all.size, new Vector3(Mathf.Abs(shipUp.x), Mathf.Abs(shipUp.y), Mathf.Abs(shipUp.z))));
+                cam.transform.position = all.center + shipUp * (depth * 0.5f + 50f);
                 cam.nearClipPlane = 1f;
-                cam.farClipPlane = all.size.y + 100f;
+                cam.farClipPlane = depth + 100f;
                 Vector3 right = cam.transform.right, up = cam.transform.up;
                 float halfW = 0f, halfH = 0f;
                 for (int i = 0; i < 8; i++)
