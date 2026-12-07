@@ -17,7 +17,8 @@ namespace Rambler.Crew.Battle
     //One of the three stations aboard the player's ship. Whoever stands at it mans it (the active player first,
     //otherwise any of the squad standing there) and their skill sets how well it works; a matching trait adds to it.
     //  Command   the helm and the guns in one: Piloting steers (and charges the jump), Firearms aims and fires.
-    //            Its console shows two buttons, NAVIGATION and WEAPONS, one per screen (tabs switch between them).
+    //            Its console shows one COMMAND button, opening the Command screen on its first tab (WEAPONS |
+    //            NAVIGATION | SHIP SYSTEMS).
     //  Engines   Engineering: the power pips and repairs.
     //  Systems   Engineering: the ship view (doors, air, breakers).
     //  The active player at a station sets it by hand (Engines and Systems open as they walk up).
@@ -56,17 +57,16 @@ namespace Rambler.Crew.Battle
             if (UsesPrompt && prompt != null && openButton != null) BuildChoice();
         }
 
-        //Command's prompt: NAVIGATION above WEAPONS, each opening its own screen. It's drawn as a screen overlay that
-        //follows the console's spot on screen: a world space canvas would be hidden by the active player's see-through
-        //silhouette and by the console itself.
+        //Command's prompt: one COMMAND button that opens the Command screen on its first tab (BridgeTabs.Tabs[0]). It's
+        //drawn as a screen overlay that follows the console's spot on screen: a world space canvas would be hidden by
+        //the active player's see-through silhouette and by the console itself.
         RectTransform choice;
         Vector3 promptHome;
 
         void BuildChoice()
         {
             var canvasRect = (RectTransform)prompt.transform;
-            float w = canvasRect.sizeDelta.x, h = canvasRect.sizeDelta.y, gap = 14f;
-            const int n = 2;
+            float w = canvasRect.sizeDelta.x, h = canvasRect.sizeDelta.y;
             promptHome = prompt.transform.localPosition;
 
             prompt.renderMode = RenderMode.ScreenSpaceOverlay;
@@ -81,25 +81,21 @@ namespace Rambler.Crew.Battle
             choice.SetParent(canvasRect, false);
             choice.anchorMin = choice.anchorMax = Vector2.zero;
             choice.pivot = new Vector2(0.5f, 0f);
-            choice.sizeDelta = new Vector2(w, n * h + (n - 1) * gap);
+            choice.sizeDelta = new Vector2(w, h);
 
-            for (int i = 0; i < n; i++)
-            {
-                var b = i == 0 ? openButton : Instantiate(openButton, choice);
-                b.transform.SetParent(choice, false);
-                b.name = i == 0 ? "Open Navigation" : "Open Weapons";
-                var rt = (RectTransform)b.transform;
-                rt.anchorMin = new Vector2(0, 1); rt.anchorMax = new Vector2(1, 1); rt.pivot = new Vector2(0.5f, 1);
-                rt.anchoredPosition = new Vector2(0, -i * (h + gap)); rt.sizeDelta = new Vector2(0, h);
-                if (b.targetGraphic != null) b.targetGraphic.color = i == 0 ? NavigationColor : WeaponsColor;
-                var text = b.GetComponentInChildren<TMPro.TextMeshProUGUI>();
-                if (text != null) text.text = i == 0 ? "NAVIGATION" : "WEAPONS";
-                //The first button already opens the default screen (Navigation) through Open()
-                if (i > 0) { b.onClick.RemoveAllListeners(); b.onClick.AddListener(OpenWeapons); }
-            }
+            //The prompt's own button, which opens the screen through Open()
+            var b = openButton;
+            b.transform.SetParent(choice, false);
+            b.name = "Open Command";
+            var rt = (RectTransform)b.transform;
+            rt.anchorMin = Vector2.zero; rt.anchorMax = Vector2.one; rt.pivot = new Vector2(0.5f, 0.5f);
+            rt.offsetMin = rt.offsetMax = Vector2.zero;
+            if (b.targetGraphic != null) b.targetGraphic.color = ColorFor(Station.Command);
+            var text = b.GetComponentInChildren<TMPro.TextMeshProUGUI>();
+            if (text != null) text.text = "COMMAND";
         }
 
-        //Keep the buttons over the console on screen (an overlay canvas's positions are screen pixels)
+        //Keep the button over the console on screen (an overlay canvas's positions are screen pixels)
         void LateUpdate()
         {
             if (choice == null || !prompt.gameObject.activeSelf) return;
@@ -268,16 +264,8 @@ namespace Rambler.Crew.Battle
         protected override void OpenScreen()
         {
             if (station == Station.Systems) { if (SystemsScreen.Find() != null) SystemsScreen.Find().Open(); else Map.Open(); }
-            else if (UsesTacticalScreens) NavigationScreen.Find().Open();
-            else StationScreen.Find().Open(this);
-        }
-
-        //Command's second button
-        public void OpenWeapons()
-        {
-            if (!ActivePlayerInRange()) return;
-            if (UsesTacticalScreens) WeaponsScreen.Find().Open();
-            else if (StationScreen.Find() != null) StationScreen.Find().Open(this, CommandTab.Weapons);
+            else if (UsesTacticalScreens) BridgeTabs.SwitchTo(BridgeTabs.Tabs[0]); //Command opens on its first tab
+            else StationScreen.Find().Open(this, BridgeTabs.Tabs[0] == CommandTab.Systems ? CommandTab.Navigation : BridgeTabs.Tabs[0]);
         }
 
         static ShipMapPanel Map => FindObjectOfType<ShipMapPanel>(true);
