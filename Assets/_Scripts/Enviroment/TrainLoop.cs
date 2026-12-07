@@ -364,6 +364,7 @@ namespace Rambler.Mine
                                         localPos = pax.body.InverseTransformPoint(t.position), localRot = Quaternion.Inverse(pax.body.rotation) * t.rotation };
                 var mover = agent.GetComponent<Mover>();
                 if (mover != null && agent.isOnNavMesh) mover.CancelNav();
+                if (mover != null) mover.HeldByRide = true; //Root motion must not move the body while the train carries it
                 if (agent.isOnNavMesh) agent.ResetPath();
                 //Keep the agent enabled (taps during the ride must not hit a disabled agent) but stop it driving the transform
                 agent.updatePosition = false;
@@ -394,6 +395,8 @@ namespace Rambler.Mine
                 if (r.root == null) continue;
                 r.root.position = pax.body.TransformPoint(r.localPos);
                 if (r.body != null) r.body.isKinematic = r.wasKinematic;
+                var mover = r.root.GetComponent<Mover>();
+                if (mover != null) mover.HeldByRide = false; //Takes the agent back on its next update
                 if (r.agent == null) continue;
                 if (!r.agent.enabled) r.agent.enabled = true;
                 Vector3 p = r.root.position;

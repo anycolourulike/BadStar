@@ -16,6 +16,9 @@ namespace Rambler.Combat
     {
         [Tooltip("States that fire from cover: hands on the gun and the spine aims at the target.")]
         [SerializeField] string[] fireStates = { "Cover Low Fire", "Corner Shoot L", "Corner Shoot R" };
+        [Tooltip("Out of cover: aiming (standing or strafing) on the pack's pistol / SMG clips also holds the gun the pack's way, " +
+                 "aims the spine at the target and plays the pack shoot / reload overlays (otherwise the weapon rigs hide the recoil).")]
+        [SerializeField] bool packAimOutOfCover = true;
         [Tooltip("Fire states whose own clips (not the pack's) are made for this IK. Others only use it with pack clips (rifles keep their rigs).")]
         [SerializeField] string[] ownClipFireStates = { "Cover Low Fire" };
         [Tooltip("Seconds to blend the IK in and out.")]
@@ -62,6 +65,12 @@ namespace Rambler.Combat
         static readonly int PackReloadHash = Animator.StringToHash("PackReload");
         static readonly int PackShootState = Animator.StringToHash("Pack Shoot");
         static readonly int PackReloadState = Animator.StringToHash("Pack Reload");
+        //Which shot the overlay plays: 0 standing, 1 leaning out round a tall cover's right edge, 2 its left edge
+        //(the standing shot over a lean would pull the upper body back square)
+        static readonly int PackShootPoseHash = Animator.StringToHash("PackShootPose");
+        static readonly int CornerShootR = Animator.StringToHash("Corner Shoot R");
+        static readonly int CornerShootL = Animator.StringToHash("Corner Shoot L");
+        bool hasShootPose;
         [Tooltip("Seconds the pack reload takes (the left hand leaves the gun meanwhile).")]
         [SerializeField] float packReloadTime = 1.9f;
         int upperLayer = -1;
@@ -82,6 +91,14 @@ namespace Rambler.Combat
             }
             fireHashes = System.Array.ConvertAll(fireStates, Animator.StringToHash);
             hideHashes = System.Array.ConvertAll(hideStates, Animator.StringToHash);
+            if (packAimOutOfCover)
+            {
+                System.Array.Resize(ref fireHashes, fireHashes.Length + 1);
+                fireHashes[fireHashes.Length - 1] = Animator.StringToHash("Aim Locomotion");
+                //Walking / running on the pack's armed clips (Mover LocoSet): the clip's arms carry the gun, not the rigs
+                System.Array.Resize(ref hideHashes, hideHashes.Length + 1);
+                hideHashes[hideHashes.Length - 1] = Animator.StringToHash("locomotion");
+            }
             ownHashes = System.Array.ConvertAll(ownClipFireStates, Animator.StringToHash);
             rigBuilder = GetComponent<RigBuilder>();
         }
@@ -105,6 +122,7 @@ namespace Rambler.Combat
             leftArm.goal = AvatarIKGoal.LeftHand;
             leftArm.bendModifier = IKSolverLimb.BendModifier.Animation;
             upperLayer = anim.GetLayerIndex("Pack Upper");
+            foreach (var p in anim.parameters) if (p.nameHash == PackShootPoseHash) hasShootPose = true;
             ready = true;
         }
 
@@ -148,7 +166,13 @@ namespace Rambler.Combat
 
         void OnFired()
         {
-            if (upperLayer >= 0 && Active && packClip && !Reloading) anim.SetTrigger(PackShootHash);
+            if (upperLayer < 0 || !Active || !packClip || Reloading) return;
+            if (hasShootPose)
+            {
+                int s = TargetState();
+                anim.SetFloat(PackShootPoseHash, s == CornerShootR ? 1f : s == CornerShootL ? 2f : 0f);
+            }
+            anim.SetTrigger(PackShootHash);
         }
 
         void OnReloading()

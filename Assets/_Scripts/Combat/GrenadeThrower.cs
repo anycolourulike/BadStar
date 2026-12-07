@@ -15,10 +15,14 @@ namespace Rambler.Combat
         [SerializeField] float maxRange = 16f;
         [Tooltip("Seconds between throws.")]
         [SerializeField] float cooldown = 6f;
-        [Tooltip("Seconds into the throw animation that the grenade leaves the hand.")]
-        [SerializeField] float releaseDelay = 0.65f;
-        [Tooltip("Seconds after letting go before the character is ready again.")]
-        [SerializeField] float recovery = 0.55f;
+        [Tooltip("Seconds into the throw animation that the grenade leaves the hand (Throw_granade_RightHand: the arm is fastest at 0.37 s).")]
+        [SerializeField] float releaseDelay = 0.38f;
+        [Tooltip("Seconds after letting go before the character is ready again (and the weapon rig takes the arms back): " +
+                 "until the throw clip has finished, or the arm pops back onto the gun mid-swing.")]
+        [SerializeField] float recovery = 0.75f;
+        [Tooltip("Hide the gun during the throw: the throw is right-handed, and the gun would otherwise stay in the throwing hand.")]
+        [SerializeField] bool hideGunWhileThrowing = true;
+        Renderer[] hiddenGun;
         [SerializeField] string throwTrigger = "ThrowGrenade";
 
         Animator anim;
@@ -81,11 +85,12 @@ namespace Rambler.Combat
                 mover.RigWeightToZero(); //Free the arms from the weapon IK
             }
             if (hasTrigger) anim.SetTrigger(throwTrigger);
+            SetGunVisible(false);
 
             float release = Time.time + releaseDelay;
             while (Time.time < release)
             {
-                if (mover != null) mover.FaceFlat(point);
+                if (mover != null) { mover.FaceFlat(point); mover.CancelNav(); } //Stand still for the throw (the AI may order a move meanwhile)
                 yield return null;
             }
             if (health == null || !health.IsDead())
@@ -95,13 +100,39 @@ namespace Rambler.Combat
                 var grenade = Instantiate(grenadePrefab, from, Quaternion.identity);
                 grenade.Launch(point, gameObject);
             }
-            yield return new WaitForSeconds(recovery);
+            float ready = Time.time + recovery;
+            while (Time.time < ready)
+            {
+                if (mover != null && (health == null || !health.IsDead())) mover.CancelNav(); //Still finishing the throw
+                yield return null;
+            }
             throwing = null;
             Recover();
         }
 
+        void OnDisable() => SetGunVisible(true);
+
+        //Hides (or shows again) the renderers of the gun in hand
+        void SetGunVisible(bool visible)
+        {
+            if (!visible)
+            {
+                if (!hideGunWhileThrowing || hiddenGun != null || fighter == null || fighter.activeWeapon == null) return;
+                var all = fighter.activeWeapon.GetComponentsInChildren<Renderer>();
+                var shown = new System.Collections.Generic.List<Renderer>();
+                foreach (var r in all) if (r.enabled) { r.enabled = false; shown.Add(r); }
+                hiddenGun = shown.ToArray();
+            }
+            else if (hiddenGun != null)
+            {
+                foreach (var r in hiddenGun) if (r != null) r.enabled = true;
+                hiddenGun = null;
+            }
+        }
+
         void Recover()
         {
+            SetGunVisible(true);
             if (cover != null) cover.PoseSuspended = false;
             if (health != null && health.IsDead()) return;
             if (fighter != null && fighter.weaponConfig != null && !fighter.weaponConfig.isMelee) fighter.RigWeightToOne();

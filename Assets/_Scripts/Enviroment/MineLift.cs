@@ -151,6 +151,7 @@ namespace Rambler.Mine
             var rider = new Rider { root = character.transform, agent = character.GetComponent<NavMeshAgent>(), body = character.GetComponent<Rigidbody>() };
             var mover = character.GetComponent<Mover>();
             if (mover != null && rider.agent != null && rider.agent.enabled && rider.agent.isOnNavMesh) mover.CancelNav();
+            if (mover != null) mover.HeldByRide = true; //Root motion must not move the body while the cage carries it
             //Keep the agent enabled (taps during the ride must not hit a disabled agent) but stop it driving the transform
             if (rider.agent != null && rider.agent.enabled)
             {
@@ -173,6 +174,8 @@ namespace Rambler.Mine
             if (NavMesh.SamplePosition(spot, out NavMeshHit hit, 2f, NavMesh.AllAreas)) spot = hit.position;
             rider.root.position = spot;
             if (rider.body != null) rider.body.isKinematic = rider.wasKinematic;
+            var mover = rider.root.GetComponent<Mover>();
+            if (mover != null) mover.HeldByRide = false; //Takes the agent back on its next update
             if (rider.agent != null)
             {
                 if (!rider.agent.enabled) rider.agent.enabled = true;

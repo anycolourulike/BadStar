@@ -8,7 +8,8 @@ namespace Rambler.Combat
     //Lets a character use CoverPoints. When it comes to a stop inside a cover zone it snaps to the point,
     //settles into the cover pose; moving away stands it back up.
     //Low cover: crouched facing the cover, popping up while it has a target to shoot.
-    //High cover: back to the wall looking past the open edge, stepping out while it has a target to shoot.
+    //High cover: facing the wall and leaning out past the open edge to shoot (TacticalMoves pistol / SMG), or back to the
+    //wall and stepping out to face the target (rifles, or a target the lean can't reach).
     //Enemies (seekCover) pick a free point between themselves and their target, within weapon range, and run to it.
     //While in cover the character takes the point's share of damage (see Health.TakeDamage).
     [RequireComponent(typeof(NavMeshAgent))]
@@ -23,6 +24,10 @@ namespace Rambler.Combat
         [SerializeField] float stepOut = 0.6f;
         [Tooltip("Step out past a tall cover's edge with guns that have lean-out clips (TacticalMoves): the lean does the rest.")]
         [SerializeField] float leanStepOut = 0.25f;
+        [Tooltip("Tall cover with lean-out clips: the target must be within these angles (degrees from straight at the wall, " +
+                 "positive towards the open edge) to shoot leaning out while still facing the wall. Outside them the " +
+                 "character steps out and turns to face the target instead.")]
+        [SerializeField] Vector2 leanCone = new Vector2(-15f, 100f);
 
         [Header("Cover fire rhythm (guards and companions, not the player)")]
         [Tooltip("In cover with a target: hide, pop out and fire a burst, duck back, repeat. Off: fires the whole time.")]
@@ -85,6 +90,10 @@ namespace Rambler.Combat
         public bool Suppressing { get; set; }
         //In cover with a target but in the hidden part of the fire rhythm: Fighter neither aims nor fires
         public bool HoldingFire => current != null && RhythmActive && fighter != null && fighter.EnemyPos != null && !exposed;
+        //Shooting from tall cover by leaning out past the edge while still facing the wall: the body must not turn
+        //onto the target (Fighter leaves the facing alone; CoverKneelAim's IK brings the gun onto it)
+        public bool LeanAiming { get; private set; }
+        bool ownCornerClips; //Tall cover, target outside the lean cone: step out and turn using our own corner clips
 
         void Awake()
         {
@@ -169,21 +178,27 @@ namespace Rambler.Combat
             }
 
             //Slide onto the point and settle into the pose, unless busy shooting (Fighter faces the target).
-            //Low cover: crouch facing the cover. High cover: back to the wall, looking out past the edge;
-            //to shoot, step out past the edge and aim round the corner.
+            //Low cover: crouch facing the cover.
+            //High cover with lean-out clips (TacticalMoves pistol / SMG): face the wall, peeking past the edge; to shoot,
+            //shuffle to the edge and lean the gun out round it, still facing the wall (if the target is round that edge).
+            //High cover otherwise (rifles, or a target the lean can't reach): back to the wall; to shoot, step out past
+            //the edge and turn to face the target.
             bool hasTarget = fighter != null && fighter.EnemyPos != null;
             bool shooting = UpdateFireRhythm(hasTarget);
             bool low = current.Type == CoverPoint.CoverType.Low;
             bool left = current.Side == CoverPoint.CoverSide.Left;
             Vector3 spot = current.transform.position;
             bool leanClips = fighter != null && fighter.weaponConfig != null && fighter.weaponConfig.CoverAnimSet > 0;
-            if (!low && shooting) spot += OpenSide(current) * (leanClips ? leanStepOut : stepOut);
+            bool wallFacing = !low && leanClips;
+            LeanAiming = wallFacing && shooting && InLeanCone(current, fighter.EnemyPos.position);
+            ownCornerClips = !low && shooting && !LeanAiming;
+            if (!low && shooting) spot += OpenSide(current) * (LeanAiming ? leanStepOut : stepOut);
             Vector3 offset = spot - transform.position;
             offset.y = 0f;
             if (offset.sqrMagnitude > 0.0004f) agent.Move(offset * Mathf.Min(1f, snapSpeed * Time.deltaTime));
-            if (!shooting)
+            if (!shooting || LeanAiming)
             {
-                var face = Quaternion.LookRotation(Flat(low ? current.Facing : -current.Facing));
+                var face = Quaternion.LookRotation(Flat(low || wallFacing ? current.Facing : -current.Facing));
                 transform.rotation = Quaternion.RotateTowards(transform.rotation, face, turnSpeed * Time.deltaTime);
             }
 
@@ -305,6 +320,8 @@ namespace Rambler.Combat
             current = null;
             exposed = false;
             phaseEnds = 0f;
+            LeanAiming = false;
+            ownCornerClips = false;
             SetParams(false, false, false, false, false);
         }
 
@@ -317,8 +334,19 @@ namespace Rambler.Combat
             if (hasRight) anim.SetBool(StandCoverRight, right);
             if (hasPeekLeft) anim.SetBool(CoverPeekLeft, peekLeft);
             if (hasPeekRight) anim.SetBool(CoverPeekRight, peekRight);
-            if (hasCoverWeapon) anim.SetFloat(CoverWeapon, fighter != null && fighter.weaponConfig != null ? fighter.weaponConfig.CoverAnimSet : 0);
+            //Stepping out and turning to the target (outside the lean cone) uses our own corner clips, not the pack's wall-facing lean
+            if (hasCoverWeapon) anim.SetFloat(CoverWeapon, fighter != null && fighter.weaponConfig != null && !ownCornerClips ? fighter.weaponConfig.CoverAnimSet : 0);
             if (hasPistol) anim.SetFloat(CoverPistol, fighter != null && fighter.weaponConfig != null && fighter.weaponConfig.isPistol ? 1f : 0f);   //one-handed guns lean out with the pistol pose
+        }
+
+        //Can a character facing this tall cover's wall lean out past its open edge and reach the target?
+        //Angle from straight at the wall, positive towards the open edge.
+        bool InLeanCone(CoverPoint point, Vector3 target)
+        {
+            Vector3 to = Flat(target - point.transform.position);
+            float a = Vector3.SignedAngle(Flat(point.Facing), to, Vector3.up);
+            if (point.Side == CoverPoint.CoverSide.Left) a = -a;
+            return a >= leanCone.x && a <= leanCone.y;
         }
 
         //Direction of the open edge of high cover. Side is given as seen when facing the cover.

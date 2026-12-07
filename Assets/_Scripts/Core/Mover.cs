@@ -66,14 +66,50 @@ namespace Rambler.Movement
         /// <summary>The fastest ground speed in m/s the run animation can match without the feet skating.</summary>
         public float MaxCleanSpeed => LocomotionSpeeds().y * GroundScale() * maxAnimSpeedUp;
 
+        [Tooltip("Controllers with a LocoSet parameter (squad: Player Controller) walk and run on the TacticalMoves pistol / SMG " +
+                 "clips when carrying one (LocoSet = the gun's CoverAnimSet), at those clips' own speeds.")]
+        [SerializeField] bool packLocomotion = true;
+        static readonly Vector2 PackPistolWalkTop = new Vector2(1.01f, 2.70f); //Anim_HandGunWalkForward01 / RunForward01
+        static readonly Vector2 PackSmgWalkTop = new Vector2(1.07f, 2.67f);    //Anim_SMGWalkForward01 / RunForward01
+        static readonly int LocoSetHash = Animator.StringToHash("LocoSet");
+        bool hasLocoSet;
+        bool paramsScanned;
+
+        int PackSet()
+        {
+            if (!packLocomotion || !hasLocoSet) return 0;
+            if (weaponOwner == null) weaponOwner = GetComponent<Rambler.Combat.Fighter>();
+            var w = weaponOwner != null ? weaponOwner.weaponConfig : null;
+            return w != null ? w.CoverAnimSet : 0;
+        }
+
         Vector2 LocomotionSpeeds()
         {
+            int pack = PackSet();
+            if (pack == 1) return PackPistolWalkTop;
+            if (pack == 2) return PackSmgWalkTop;
             if (!speedsByWeapon) return new Vector2(animWalkSpeed, animTopSpeed);
             if (weaponOwner == null) weaponOwner = GetComponent<Rambler.Combat.Fighter>();
             var w = weaponOwner != null ? weaponOwner.weaponConfig : null;
             if (w == null || w.isMelee) return unarmedWalkTop;
             return w.isPistol ? pistolWalkTop : rifleWalkTop;
         }
+
+        [Header("Root motion")]
+        [Tooltip("The animation's own root motion moves the body (so feet stay planted through each stride's surge and " +
+                 "sway); the NavMeshAgent only plans and steers, tethered to the body. Off: the agent glides the body at a " +
+                 "steady speed and the feet skate a little.")]
+        [SerializeField] bool rootMotionMovement = true;
+        [Tooltip("Seconds over which the body is eased back onto the agent's path while walking (corrects drift, keeps the stride).")]
+        [SerializeField] float pathPull = 0.5f;
+        [Tooltip("Furthest (m) the agent may run ahead of the body before it is held back.")]
+        [SerializeField] float agentTether = 0.5f;
+        /// <summary>A lift or train is carrying the character and drives its transform: root motion stands aside.</summary>
+        public bool HeldByRide { get; set; }
+        bool rootMotionOwnsAgent; //This Mover switched the agent's updatePosition off and must give it back
+
+        bool RootMotionActive => rootMotionMovement && !HeldByRide && navMeshAgent != null && navMeshAgent.enabled &&
+                                 navMeshAgent.isOnNavMesh && animator != null && animator.isActiveAndEnabled && animator.isHuman;
 
         [Header("Aiming locomotion")]
         [Tooltip("While the body is turned onto a target (Fighter aiming), play the 8-way strafe blend (controller needs Aiming/MoveX/MoveZ).")]
@@ -158,7 +194,8 @@ namespace Rambler.Movement
         }
 
         void Update()
-        {           
+        {
+            UpdateRootMotionCoupling();
             UpdateAnimator();
             if(rigWeaponEquipped == true)
             { 
@@ -178,6 +215,74 @@ namespace Rambler.Movement
                 }               
             } 
             WeaponIKWeight();                     
+        }
+
+        //Root motion movement: the agent stops driving the transform (OnAnimatorMove does) and is kept on a short tether
+        void UpdateRootMotionCoupling()
+        {
+            if (navMeshAgent == null) navMeshAgent = GetComponent<NavMeshAgent>();
+            if (animator == null) animator = GetComponent<Animator>();
+            if (RootMotionActive)
+            {
+                if (navMeshAgent.updatePosition) navMeshAgent.updatePosition = false;
+                rootMotionOwnsAgent = true;
+                //Hold the agent back if it runs ahead of the body (its path still leads the way)
+                Vector3 d = navMeshAgent.nextPosition - transform.position; d.y = 0f;
+                if (d.magnitude > agentTether && d.magnitude < 1.5f) navMeshAgent.nextPosition = transform.position + d.normalized * agentTether;
+            }
+            else if (rootMotionOwnsAgent && !HeldByRide && navMeshAgent != null && navMeshAgent.enabled)
+            {
+                navMeshAgent.updatePosition = true; //Back to the agent driving the body
+                rootMotionOwnsAgent = false;
+            }
+        }
+
+        void OnAnimatorMove()
+        {
+            if (!RootMotionActive || navMeshAgent.updatePosition) return;
+            float dt = Time.deltaTime;
+            if (dt <= 0f) return;
+            Vector3 body = transform.position;
+            Vector3 agentPos = navMeshAgent.nextPosition;
+            Vector3 d = agentPos - body; d.y = 0f;
+            Vector3 pos;
+            if (d.magnitude > 1.5f)
+            {
+                pos = agentPos; //Warped (spawn, lift, boarding): jump with it
+            }
+            else
+            {
+                Vector3 root = animator.deltaPosition; root.y = 0f;
+                Vector3 agentVel = navMeshAgent.velocity; agentVel.y = 0f;
+                bool walking = navMeshAgent.hasPath && !navMeshAgent.isStopped && agentVel.sqrMagnitude > 0.04f;
+                //Clips with no root movement of their own (in-place walks like Hayes_Walk_Fit) follow the agent as before
+                bool clipMoves = root.magnitude / dt > 0.25f * agentVel.magnitude;
+                if (walking && clipMoves)
+                {
+                    pos = body + root;
+                    Vector3 back = agentPos - pos; back.y = 0f;
+                    pos += back * (1f - Mathf.Exp(-dt / Mathf.Max(0.05f, pathPull)));
+                }
+                else if (walking)
+                {
+                    pos = agentPos;
+                }
+                else
+                {
+                    //Stopped, or nudged by agent.Move (cover snapping, death push): ease onto the agent quickly
+                    pos = body + d * (1f - Mathf.Exp(-dt / 0.08f));
+                }
+            }
+            pos.y = agentPos.y;
+            transform.position = pos; //The agent keeps simulating ahead on its own; Update tethers it to the body
+        }
+
+        void LateUpdate()
+        {
+            //Safety net: an animator that skipped its update this frame never ran OnAnimatorMove; keep the body with the agent
+            if (!RootMotionActive || navMeshAgent.updatePosition) return;
+            Vector3 d = navMeshAgent.nextPosition - transform.position;
+            if (d.sqrMagnitude > 2.25f) transform.position = navMeshAgent.nextPosition;
         }
 
         void WeaponIKWeight()
@@ -269,11 +374,12 @@ namespace Rambler.Movement
                
         private void UpdateAnimator()
         {
-            if (animator == null)
+            if (animator == null) animator = GetComponent<Animator>();
+            if (animator == null) return;
+            if (!paramsScanned) //Separate from the lookup above: the root motion coupling may have found the animator first
             {
-                animator = GetComponent<Animator>();
-                if (animator == null) return;
-                foreach (var p in animator.parameters) { if (p.nameHash == LocoSpeedHash) hasLocoSpeed = true; if (p.nameHash == AimingHash) hasAimParams = true; if (p.nameHash == AimSetHash) hasAimSet = true; if (p.nameHash == AimPlaybackHash) hasAimPlayback = true; }
+                paramsScanned = true;
+                foreach (var p in animator.parameters) { if (p.nameHash == LocoSetHash) hasLocoSet = true; if (p.nameHash == LocoSpeedHash) hasLocoSpeed = true; if (p.nameHash == AimingHash) hasAimParams = true; if (p.nameHash == AimSetHash) hasAimSet = true; if (p.nameHash == AimPlaybackHash) hasAimPlayback = true; }
             }
             if (navMeshAgent == null) navMeshAgent = GetComponent<NavMeshAgent>();
             Vector3 localVelocity = transform.InverseTransformDirection(navMeshAgent.velocity);
@@ -311,6 +417,7 @@ namespace Rambler.Movement
                 }
             }
             //A short damp so switching between walk and run crossfades instead of popping
+            if (hasLocoSet) animator.SetFloat(LocoSetHash, PackSet()); //Unarmed / pack pistol / pack SMG walk-run set
             animator.SetFloat(ForwardSpeedHash, speed, bridgeWalkRunGap ? 0.12f : 0f, Time.deltaTime);
 
             //Aiming: the Fighter is steering the body at a target, so movement can be any direction relative to the facing

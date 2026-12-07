@@ -257,8 +257,9 @@ namespace Rambler.Combat
                 if (blind && !(coverUser != null && coverUser.Suppressing)) return;
             }
 
-            //Turn onto the target at a natural rate (snapping round looked wrong) and only fire once nearly lined up
-            float offAim = mover.TurnTowards(enemyPos.transform.position, aimTurnSpeed);
+            //Turn onto the target at a natural rate (snapping round looked wrong) and only fire once nearly lined up.
+            //Leaning out round tall cover the body keeps facing the wall: the arms and spine (CoverKneelAim IK) do the aiming.
+            float offAim = coverUser != null && coverUser.LeanAiming ? 0f : mover.TurnTowards(enemyPos.transform.position, aimTurnSpeed);
             AssignIKTarget();
             if (offAim > fireWithinAngle && !(melee())) return;
             if (this.gameObject.CompareTag("Player") && enemyPos.gameObject.CompareTag("Companion")) return;
