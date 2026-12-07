@@ -207,7 +207,8 @@ namespace Rambler.EditorTools
             try
             {
                 character.transform.SetPositionAndRotation(new Vector3(610, 0, 600), Quaternion.identity);
-                foreach (var set in new[] { ("HandGun", "P_Gun", "packBarrelInHand", "packUpInHand"), ("SMG", "P_SMG", "packSmgBarrelInHand", "packSmgUpInHand") })
+                foreach (var set in new[] { ("HandGun", "P_Gun", "packBarrelInHand", "packUpInHand"), ("SMG", "P_SMG", "packSmgBarrelInHand", "packSmgUpInHand"),
+                                            ("ShotGun", "P_ShotGun", "packShotgunBarrelInHand", "packShotgunUpInHand") })
                 {
                     if (!PackAxesInHand(set.Item1, set.Item2, character, an, out Vector3 barrel, out Vector3 up)) { r.AppendLine("Pack mapping: " + set.Item1 + " clip or prop missing; kept the copied values."); continue; }
                     so.FindProperty(set.Item3).vector3Value = barrel; so.FindProperty(set.Item4).vector3Value = up;

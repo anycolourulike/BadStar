@@ -81,6 +81,9 @@ namespace Rambler.Combat
         EnemyAI enemyAI;
         CompanionBrain companionBrain;
 
+        /// <summary>The TacticalMoves animation set for the weapon in hand (0 none / own clips, 1 pistol, 2 SMG, 3 shotgun).</summary>
+        public int PackAnimSet => weaponConfig != null ? weaponConfig.CoverAnimSet : 0;
+
         //Distance the current weapon can hit from (0 if none yet)
         public float AttackRange => activeWeapon != null ? activeWeapon.GetRange() : 0f;
 

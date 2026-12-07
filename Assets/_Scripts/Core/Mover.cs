@@ -67,10 +67,11 @@ namespace Rambler.Movement
         public float MaxCleanSpeed => LocomotionSpeeds().y * GroundScale() * maxAnimSpeedUp;
 
         [Tooltip("Controllers with a LocoSet parameter (squad: Player Controller) walk and run on the TacticalMoves pistol / SMG " +
-                 "clips when carrying one (LocoSet = the gun's CoverAnimSet), at those clips' own speeds.")]
+                 "clips when carrying one (LocoSet = Fighter.PackAnimSet), at those clips' own speeds.")]
         [SerializeField] bool packLocomotion = true;
         static readonly Vector2 PackPistolWalkTop = new Vector2(1.01f, 2.70f); //Anim_HandGunWalkForward01 / RunForward01
         static readonly Vector2 PackSmgWalkTop = new Vector2(1.07f, 2.67f);    //Anim_SMGWalkForward01 / RunForward01
+        static readonly Vector2 PackShotgunWalkTop = new Vector2(1.01f, 2.69f); //Anim_ShotGunWalkForward01 / RunForward01
         static readonly int LocoSetHash = Animator.StringToHash("LocoSet");
         bool hasLocoSet;
         bool paramsScanned;
@@ -79,8 +80,7 @@ namespace Rambler.Movement
         {
             if (!packLocomotion || !hasLocoSet) return 0;
             if (weaponOwner == null) weaponOwner = GetComponent<Rambler.Combat.Fighter>();
-            var w = weaponOwner != null ? weaponOwner.weaponConfig : null;
-            return w != null ? w.CoverAnimSet : 0;
+            return weaponOwner != null ? weaponOwner.PackAnimSet : 0;
         }
 
         Vector2 LocomotionSpeeds()
@@ -88,6 +88,7 @@ namespace Rambler.Movement
             int pack = PackSet();
             if (pack == 1) return PackPistolWalkTop;
             if (pack == 2) return PackSmgWalkTop;
+            if (pack == 3) return PackShotgunWalkTop;
             if (!speedsByWeapon) return new Vector2(animWalkSpeed, animTopSpeed);
             if (weaponOwner == null) weaponOwner = GetComponent<Rambler.Combat.Fighter>();
             var w = weaponOwner != null ? weaponOwner.weaponConfig : null;
@@ -132,6 +133,8 @@ namespace Rambler.Movement
         static readonly float[] PistolRun = { 2.70f, 2.31f, 2.73f, 3.00f, 2.71f, 2.31f, 2.73f, 3.00f };
         static readonly float[] SmgWalk = { 1.07f, 1.12f, 0.48f, 1.12f, 1.12f, 1.13f, 0.48f, 1.12f };
         static readonly float[] SmgRun = { 2.67f, 3.57f, 2.70f, 3.57f, 2.67f, 3.57f, 2.70f, 3.57f };
+        static readonly float[] ShotgunWalk = { 1.01f, 1.03f, 0.47f, 1.05f, 1.06f, 1.05f, 0.46f, 1.04f };
+        static readonly float[] ShotgunRun = { 2.69f, 3.53f, 2.69f, 3.55f, 2.70f, 3.53f, 2.69f, 3.55f };
 
         static float ByDirection(float[] table, float angle)
         {
@@ -148,8 +151,8 @@ namespace Rambler.Movement
             feed = Vector2.zero; playback = 1f;
             if (set <= 0 || speed < 0.05f) return;
             float angle = Mathf.Atan2(velocity.x, velocity.y) * Mathf.Rad2Deg;
-            float walk = ByDirection(set == 2 ? SmgWalk : PistolWalk, angle);
-            float run = ByDirection(set == 2 ? SmgRun : PistolRun, angle);
+            float walk = ByDirection(set == 3 ? ShotgunWalk : set == 2 ? SmgWalk : PistolWalk, angle);
+            float run = ByDirection(set == 3 ? ShotgunRun : set == 2 ? SmgRun : PistolRun, angle);
             //Pick the gait whose playback rate is closer to 1 (as a ratio), within sensible limits
             float rw = speed / walk, rr = speed / run;
             bool useWalk = rw <= 1.7f && (rr < 0.55f || Mathf.Abs(Mathf.Log(rw)) <= Mathf.Abs(Mathf.Log(rr)));
@@ -428,7 +431,7 @@ namespace Rambler.Movement
                 if (hasAimSet)
                 {
                     if (aimFighter == null) aimFighter = GetComponent<Combat.Fighter>();
-                    animator.SetFloat(AimSetHash, aimFighter != null && aimFighter.weaponConfig != null ? aimFighter.weaponConfig.CoverAnimSet : 0);
+                    animator.SetFloat(AimSetHash, aimFighter != null ? aimFighter.PackAnimSet : 0);
                 }
                 Vector3 lv = transform.InverseTransformDirection(navMeshAgent.velocity); lv.y = 0f;
                 float moveAngle = lv.sqrMagnitude > 0.04f ? Mathf.Abs(Vector3.SignedAngle(Vector3.forward, lv, Vector3.up)) : 0f;
@@ -438,7 +441,7 @@ namespace Rambler.Movement
                 if (aiming && moveAngle > 110f && navMeshAgent.speed > maxAimBackSpeed) navMeshAgent.speed = maxAimBackSpeed;
                 else if (aiming && moveAngle > 60f && navMeshAgent.speed > maxAimSideSpeed) navMeshAgent.speed = maxAimSideSpeed;
                 float k = animator.isHuman ? Mathf.Max(0.01f, animator.humanScale * transform.lossyScale.y) : 1f;
-                int set = hasAimSet && aimFighter != null && aimFighter.weaponConfig != null ? aimFighter.weaponConfig.CoverAnimSet : 0;
+                int set = hasAimSet && aimFighter != null ? aimFighter.PackAnimSet : 0;
                 Vector2 feed = new Vector2(lv.x / k, lv.z / k); float aimPlayback = 1f;
                 if (set > 0) AimFeed(set, feed, out feed, out aimPlayback);
                 animator.SetFloat(MoveXHash, feed.x, 0.1f, Time.deltaTime);

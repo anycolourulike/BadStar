@@ -26,6 +26,8 @@ namespace Rambler.Combat
                  "(x pistol, y SMG). The character hides and leans from one spot, just far enough along the wall for the gun " +
                  "to clear the edge, so popping out to shoot needs no step at all.")]
         [SerializeField] Vector2 leanReach = new Vector2(0.55f, 0.35f);
+        [Tooltip("The same for the shotgun's lean-out.")]
+        [SerializeField] float leanReachShotgun = 0.45f;
         [Tooltip("Extra clearance (m) past the wall's edge for the leaning gun.")]
         [SerializeField] float leanClearance = 0.05f;
         [Tooltip("Getting onto the cover spot (or stepping out to shoot) further than this is walked, with the feet moving, " +
@@ -205,14 +207,14 @@ namespace Rambler.Combat
             bool low = current.Type == CoverPoint.CoverType.Low;
             bool left = current.Side == CoverPoint.CoverSide.Left;
             Vector3 spot = current.transform.position;
-            bool leanClips = fighter != null && fighter.weaponConfig != null && fighter.weaponConfig.CoverAnimSet > 0;
+            bool leanClips = fighter != null && fighter.PackAnimSet > 0;
             bool wallFacing = !low && leanClips;
             LeanAiming = wallFacing && shooting && InLeanCone(current, fighter.EnemyPos.position);
             ownCornerClips = !low && shooting && !LeanAiming;
             if (!low)
             {
                 //Wall-facing: one spot for hiding and leaning out. Otherwise step out past the edge to shoot.
-                if (wallFacing && (!shooting || LeanAiming)) spot += OpenSide(current) * LeanOffset(current, fighter.weaponConfig.CoverAnimSet);
+                if (wallFacing && (!shooting || LeanAiming)) spot += OpenSide(current) * LeanOffset(current, fighter.PackAnimSet);
                 else if (shooting) spot += OpenSide(current) * stepOut;
             }
             Vector3 offset = spot - transform.position;
@@ -385,7 +387,7 @@ namespace Rambler.Combat
             if (hasPeekLeft) anim.SetBool(CoverPeekLeft, peekLeft);
             if (hasPeekRight) anim.SetBool(CoverPeekRight, peekRight);
             //Stepping out and turning to the target (outside the lean cone) uses our own corner clips, not the pack's wall-facing lean
-            if (hasCoverWeapon) anim.SetFloat(CoverWeapon, fighter != null && fighter.weaponConfig != null && !ownCornerClips ? fighter.weaponConfig.CoverAnimSet : 0);
+            if (hasCoverWeapon) anim.SetFloat(CoverWeapon, fighter != null && !ownCornerClips ? fighter.PackAnimSet : 0);
             if (hasPistol) anim.SetFloat(CoverPistol, fighter != null && fighter.weaponConfig != null && fighter.weaponConfig.isPistol ? 1f : 0f);   //one-handed guns lean out with the pistol pose
         }
 
@@ -394,7 +396,7 @@ namespace Rambler.Combat
         {
             float edge = point.OpenEdge;
             if (edge <= 0f) return 0f; //No edge found (or no wall): lean from the point itself
-            float reach = set == 2 ? leanReach.y : leanReach.x;
+            float reach = set == 3 ? leanReachShotgun : set == 2 ? leanReach.y : leanReach.x;
             return Mathf.Clamp(edge + leanClearance - reach, 0f, stepOut);
         }
 

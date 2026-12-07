@@ -38,6 +38,9 @@ namespace Rambler.Combat
         [Tooltip("The same for the pack's SMG clips (its SMG sits in the hand differently).")]
         [SerializeField] Vector3 packSmgBarrelInHand = Vector3.forward;
         [SerializeField] Vector3 packSmgUpInHand = Vector3.up;
+        [Tooltip("The same for the pack's shotgun clips.")]
+        [SerializeField] Vector3 packShotgunBarrelInHand = Vector3.forward;
+        [SerializeField] Vector3 packShotgunUpInHand = Vector3.up;
 
         Animator anim;
         Fighter fighter;
@@ -51,7 +54,7 @@ namespace Rambler.Combat
         bool ready;
         float weight;
         int[] fireHashes, hideHashes, ownHashes;
-        bool firing, packClip, packSmg;
+        bool firing, packClip, packSmg, packShotgun;
 
         //The gun's barrel and "up" (out of the grip) in its own rotation frame, worked out once per gun
         ActiveWeapon gunFor;
@@ -139,6 +142,7 @@ namespace Rambler.Combat
             float best = 0f; string name = null;
             foreach (var ci in infos) if (ci.weight > best && ci.clip != null) { best = ci.weight; name = ci.clip.name; }
             packSmg = name != null && name.StartsWith("Anim_SMG");
+            packShotgun = name != null && name.StartsWith("Anim_ShotGun");
             return name != null && name.StartsWith("Anim_");
         }
 
@@ -162,7 +166,7 @@ namespace Rambler.Combat
             if (hooked != null) { hooked.Fired += OnFired; hooked.Reloading += OnReloading; }
         }
 
-        bool PackGun => fighter != null && fighter.weaponConfig != null && fighter.weaponConfig.CoverAnimSet > 0;
+        bool PackGun => fighter != null && fighter.PackAnimSet > 0;
 
         void OnFired()
         {
@@ -235,7 +239,8 @@ namespace Rambler.Combat
             //1. Right hand: in a pack clip, the gun sits the way the pack's own gun sits in that hand;
             //   in our own kneel clip, barrel along the body's facing, grip upright
             Quaternion gunAim = packClip
-                ? (packSmg ? Quaternion.LookRotation(rh.rotation * packSmgBarrelInHand, rh.rotation * packSmgUpInHand)
+                ? (packShotgun ? Quaternion.LookRotation(rh.rotation * packShotgunBarrelInHand, rh.rotation * packShotgunUpInHand)
+                 : packSmg ? Quaternion.LookRotation(rh.rotation * packSmgBarrelInHand, rh.rotation * packSmgUpInHand)
                            : Quaternion.LookRotation(rh.rotation * packBarrelInHand, rh.rotation * packUpInHand))
                 : Quaternion.LookRotation(transform.forward, Vector3.up);
             Quaternion want = gunAim * Quaternion.Inverse(Quaternion.LookRotation(barrelLocal, upLocal));
