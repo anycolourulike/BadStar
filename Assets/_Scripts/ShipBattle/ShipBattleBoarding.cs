@@ -64,9 +64,8 @@ namespace Rambler.Crew.Battle
                 var unit = Instantiate(prefab, at, post.rotation, transform);
                 unit.name = prefab.name + " (" + enemyName + " crew)";
                 unit.tag = "Enemy";
-                var morale = unit.GetComponent<Rambler.Control.Morale>();
-                if (morale == null) morale = unit.AddComponent<Rambler.Control.Morale>();
-                morale.ConfineTo(Dock.aboard); //Their cowards hide aboard their own ship
+                var morale = Rambler.Control.Morale.AddTo(unit); //Not robots or drones
+                if (morale != null) morale.ConfineTo(Dock.aboard); //Their cowards hide aboard their own ship
                 var agent = unit.GetComponent<NavMeshAgent>();
                 if (agent != null && agent.isActiveAndEnabled) agent.Warp(at);
                 defenders.Add(unit);

@@ -439,7 +439,7 @@ namespace Rambler.Crew.Battle
                 var unit = entry.Spawn(prefab, transform);
                 unit.name = prefab.name + " (Boarder)";
                 unit.tag = "Enemy";
-                if (unit.GetComponent<Rambler.Control.Morale>() == null) unit.AddComponent<Rambler.Control.Morale>();
+                Rambler.Control.Morale.AddTo(unit); //Not robots or drones
                 boarders.Add(unit);
                 if (spawner != null) spawner.RegisterEnemy(unit);
                 StartCoroutine(Boarder(unit, entry));

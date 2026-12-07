@@ -20,6 +20,7 @@ namespace Rambler.Control
     //  Berserker  charges the nearest enemy and keeps shooting, no cover, no orders
     //A broken character can't be selected; if the one you're controlling breaks, control passes to a steady
     //squadmate (or, if there's none, you get it back when they calm down).
+    //Only people have nerves: robots, drones and AIs (CharacterIdentity type) never get one. Use AddTo, which skips them.
     //Added to every human squad member by PlayerSelector.AddPlayer, except Rambler, who never breaks.
     //Enemies (tagged Enemy when it's added) work the same way from their side: their foes are the squad, their friends
     //the other enemies near them, and their temperament is rolled when they spawn. While one is broken its EnemyAI is
@@ -28,6 +29,21 @@ namespace Rambler.Control
     public class Morale : MonoBehaviour
     {
         public static event Action<Morale> StateChanged;
+
+        //People have nerves (humans, and people in Atlas suits); robots, drones and AIs don't
+        public static bool HasNerves(GameObject c)
+        {
+            var id = c != null ? c.GetComponent<Rambler.Ship.CharacterIdentity>() : null;
+            return c != null && (id == null || !(Rambler.Ship.CharacterIdentity.IsRoboticType(id.Type) || id.Type == CharacterType.AI));
+        }
+
+        //The character's Morale, adding one if needed; null for robots, drones and AIs
+        public static Morale AddTo(GameObject c)
+        {
+            if (!HasNerves(c)) return null;
+            var m = c.GetComponent<Morale>();
+            return m != null ? m : c.AddComponent<Morale>();
+        }
 
         [Tooltip("Used when the character has no CharacterDefinition.")]
         [SerializeField] Temperament temperament = Temperament.Berserker;
@@ -94,6 +110,8 @@ namespace Rambler.Control
 
         void Awake()
         {
+            //A machine placed with one by hand: it has no nerve to lose
+            if (!HasNerves(gameObject)) { enabled = false; Destroy(this); return; }
             health = GetComponent<Health>();
             brain = GetComponent<CompanionBrain>();
             cover = GetComponent<CoverUser>();

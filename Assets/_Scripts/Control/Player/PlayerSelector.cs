@@ -113,8 +113,8 @@ namespace Rambler.Control
         public bool AddPlayer(GameObject character)
         {
             if (character == null) return false;
-            //People have nerves; hacked robots don't, and Rambler never breaks (no berserk)
-            if (character.GetComponent<Morale>() == null && !IsRobot(character) && !IsRambler(character)) character.AddComponent<Morale>();
+            //People have nerves; robots and drones don't (Morale.AddTo skips them), and Rambler never breaks (no berserk)
+            if (!IsRambler(character)) Morale.AddTo(character);
             if (players.Contains(character)) return true;
             if (IsFull) return false;
             players.Add(character);
@@ -123,12 +123,6 @@ namespace Rambler.Control
         }
 
         static bool IsRambler(GameObject c) => c.name.StartsWith("Rambler");
-
-        static bool IsRobot(GameObject c)
-        {
-            var id = c.GetComponent<Rambler.Ship.CharacterIdentity>();
-            return id != null && id.CanBeHacked;
-        }
 
         //Take control of one of your characters; ignored if they are dead or not yours
         public void SwitchTo(GameObject character)
