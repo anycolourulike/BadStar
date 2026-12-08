@@ -1,0 +1,87 @@
+using UnityEngine;
+
+namespace Rambler.Anim
+{
+    //Everything about one kind of character's body animation that is not tied to a weapon: its own walks, unarmed aiming,
+    //one-off actions, deaths and social idles, which weapon sets it uses, and how long its crossfades take.
+    //A character with its own style (e.g. Hayes's walk) gets its own profile; the rest share one per group.
+    //Generated from the Animator Controllers (and override controllers) by Tools > Animation > Build Animation Sets.
+    [CreateAssetMenu(fileName = "Character Animation Profile", menuName = "Rambler/Animation/Character Animation Profile")]
+    public class CharacterAnimationProfile : ScriptableObject
+    {
+        [Tooltip("The controller this was generated from (for reference).")]
+        public RuntimeAnimatorController source;
+
+        [Header("Moving")]
+        [Tooltip("Idle / walk / sprint without a pack gun, by ground speed.")]
+        public LinearMix unarmed = new LinearMix();
+        [Tooltip("Guards: walking with their own pistol (WeaponPose 1). Empty: unarmed.")]
+        public LinearMix ownPistol = new LinearMix();
+        [Tooltip("Guards: walking with their own rifle (WeaponPose 2). Empty: unarmed.")]
+        public LinearMix ownRifle = new LinearMix();
+        [Tooltip("Aiming without a pack gun (fists, or a single aim pose).")]
+        public DirectionalMix unarmedAim = new DirectionalMix();
+        public bool locomotionFootIK;
+        public bool aimFootIK = true;
+
+        [Header("Weapon sets")]
+        public WeaponAnimationSet ownRifleSet;
+        public WeaponAnimationSet ownPistolSet;
+        public WeaponAnimationSet pistolSet;
+        public WeaponAnimationSet smgSet;
+        public WeaponAnimationSet shotgunSet;
+
+        [Header("Crossfades (seconds)")]
+        public float aimFadeIn = 0.2f;
+        public float aimFadeOut = 0.2f;
+        public float coverFadeIn = 0.25f;
+        public float coverFadeOut = 0.25f;
+        public float cornerShootFadeIn = 0.2f;
+        public float cornerShootFadeOut = 0.2f;
+        public float lowFireFadeIn = 0.2f;
+        public float lowFireFadeOut = 0.2f;
+        public float socialFade = 0.35f;
+        [Tooltip("Running faster than this (clip scale) drops out of any one-off back to locomotion.")]
+        public float sprintBreakOut = 4.5f;
+
+        [Header("One-offs")]
+        public ActionClip melee = new ActionClip();
+        public ActionClip hit = new ActionClip();
+        public ActionClip[] deaths = new ActionClip[0];
+        public ActionClip use = new ActionClip();
+        public ActionClip shield = new ActionClip();
+        public ActionClip pickUp = new ActionClip();
+        public ActionClip pickUpHead = new ActionClip();
+        public ActionClip roll = new ActionClip();
+        public ActionClip throwGrenade = new ActionClip();
+        public ActionClip empAttack = new ActionClip();
+        public ActionClip launchDrone = new ActionClip();
+        public ActionClip kneelDown = new ActionClip();
+        public ActionClip kneelIdle = new ActionClip();
+        public ActionClip standUp = new ActionClip();
+
+        [Header("Guard social idles")]
+        public ActionClip socialTalk = new ActionClip();
+        public ActionClip socialListen = new ActionClip();
+        public ActionClip socialSmoke = new ActionClip();
+
+        /// <summary>The weapon set for a Weapon.CoverAnimSet (0 = own clips, one- or two-handed).</summary>
+        public WeaponAnimationSet ForPackSet(int set, bool oneHanded)
+        {
+            switch (set)
+            {
+                case 1: return pistolSet;
+                case 2: return smgSet;
+                case 3: return shotgunSet;
+                default: return oneHanded ? ownPistolSet : ownRifleSet;
+            }
+        }
+
+        /// <summary>The character's own walk for a guard WeaponPose (0 unarmed, 1 pistol, 2 rifle).</summary>
+        public LinearMix OwnLocomotion(int weaponPose) =>
+            weaponPose == 1 && ownPistol.IsSet ? ownPistol : weaponPose == 2 && ownRifle.IsSet ? ownRifle : unarmed;
+
+        public ActionClip Death(int variant) =>
+            deaths == null || deaths.Length == 0 ? null : deaths[Mathf.Clamp(variant - 1, 0, deaths.Length - 1)];
+    }
+}

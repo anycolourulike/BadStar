@@ -1,0 +1,380 @@
+using System.Collections.Generic;
+using System.Text;
+using UnityEditor;
+using UnityEditor.Animations;
+using UnityEngine;
+using Rambler.Anim;
+
+//Builds the animation-set assets for the Animancer migration from the existing Animator Controllers, so nothing is
+//copied by hand and the Animancer version starts out playing exactly what the controllers played:
+//  Weapon sets (shared): Pistol, SMG, Shotgun (TacticalMoves pack) and Own Rifle / Own Pistol (original cover clips),
+//  read from Player Controller (the guard controller holds the same pack clips; checked and reported).
+//  Character profiles: Squad (Player Controller), Hayes, Pervis (their override controllers), Guard (Guard Controller over
+//  MeatBot Law): own walks, unarmed aim, one-offs, deaths, socials and the crossfade times, override clips applied.
+//Re-running updates the assets in place (references to them survive).
+public static class AnimationSetBuilder
+{
+    const string Root = "Assets/_Animations/Sets";
+    const string SquadController = "Assets/_Prefabs/Weapons/Contollers/Player Controller.controller";
+    const string GuardController = "Assets/_Prefabs/Weapons/Contollers/MeatBot Law.controller";
+
+    static readonly (string name, string controller, string overrideController)[] Profiles =
+    {
+        ("Squad", SquadController, null),
+        ("Hayes", SquadController, "Assets/_Prefabs/Characters/Humans/Hayes/Hayes Controller.overrideController"),
+        ("Pervis", SquadController, "Assets/_Prefabs/Characters/Humans/Pervis/Pervis Controller.overrideController"),
+        ("Guard", GuardController, "Assets/_Prefabs/Characters/Humans/Security/Guard Controller.overrideController"),
+    };
+
+    [MenuItem("Tools/Animation/Build Animation Sets")]
+    public static void BuildMenu()
+    {
+        string report = Build();
+        Debug.Log(report);
+        EditorUtility.DisplayDialog("Animation sets", report.Length > 1500 ? report.Substring(0, 1500) + "\n..." : report, "OK");
+    }
+
+    public static string Build()
+    {
+        var r = new StringBuilder();
+        Folder(Root); Folder(Root + "/Weapons"); Folder(Root + "/Profiles");
+        var squad = AssetDatabase.LoadAssetAtPath<AnimatorController>(SquadController);
+        var guard = AssetDatabase.LoadAssetAtPath<AnimatorController>(GuardController);
+        if (squad == null || guard == null) return "Controllers not found.";
+
+        //Weapon sets from the squad controller (no overrides: the override controllers only swap unarmed clips)
+        var sets = new Dictionary<string, WeaponAnimationSet>();
+        var none = new Dictionary<AnimationClip, AnimationClip>();
+        sets["Pistol"] = BuildPackSet(Asset<WeaponAnimationSet>("Weapons/Pistol"), squad, 1, none);
+        sets["SMG"] = BuildPackSet(Asset<WeaponAnimationSet>("Weapons/SMG"), squad, 2, none);
+        sets["Shotgun"] = BuildPackSet(Asset<WeaponAnimationSet>("Weapons/Shotgun"), squad, 3, none);
+        sets["Own Rifle"] = BuildOwnSet(Asset<WeaponAnimationSet>("Weapons/Own Rifle"), squad, false, none);
+        sets["Own Pistol"] = BuildOwnSet(Asset<WeaponAnimationSet>("Weapons/Own Pistol"), squad, true, none);
+        foreach (var kv in sets) { EditorUtility.SetDirty(kv.Value); r.AppendLine("Weapon set " + kv.Key + ": " + Describe(kv.Value)); }
+
+        //The guard controller must hold the same weapon clips, or the shared sets would change what guards play
+        foreach (var (key, set) in new[] { ("Pistol", 1), ("SMG", 2), ("Shotgun", 3) })
+        {
+            var check = BuildPackSet(ScriptableObject.CreateInstance<WeaponAnimationSet>(), guard, set, none);
+            string diff = Compare(sets[key], check);
+            r.AppendLine(diff.Length == 0 ? "  Guard controller " + key + ": same clips" : "  Guard controller " + key + " DIFFERS: " + diff);
+            Object.DestroyImmediate(check);
+        }
+
+        foreach (var (name, controllerPath, overridePath) in Profiles)
+        {
+            var controller = AssetDatabase.LoadAssetAtPath<AnimatorController>(controllerPath);
+            var map = new Dictionary<AnimationClip, AnimationClip>();
+            RuntimeAnimatorController source = controller;
+            if (overridePath != null)
+            {
+                var oc = AssetDatabase.LoadAssetAtPath<AnimatorOverrideController>(overridePath);
+                if (oc != null)
+                {
+                    source = oc;
+                    var pairs = new List<KeyValuePair<AnimationClip, AnimationClip>>();
+                    oc.GetOverrides(pairs);
+                    foreach (var p in pairs) if (p.Key != null && p.Value != null) map[p.Key] = p.Value;
+                }
+                else r.AppendLine("  Override controller missing: " + overridePath);
+            }
+            var profile = Asset<CharacterAnimationProfile>("Profiles/" + name);
+            BuildProfile(profile, controller, map, sets);
+            profile.source = source;
+            EditorUtility.SetDirty(profile);
+            r.AppendLine("Profile " + name + ": " + Describe(profile) + (map.Count > 0 ? " (" + map.Count + " override clips)" : ""));
+        }
+        AssetDatabase.SaveAssets();
+        r.Insert(0, "Animation sets written to " + Root + "\n");
+        return r.ToString();
+    }
+
+    // ---------- weapon sets ----------
+
+    static WeaponAnimationSet BuildPackSet(WeaponAnimationSet s, AnimatorController c, int set, Dictionary<AnimationClip, AnimationClip> map)
+    {
+        var b = c.layers[0].stateMachine;
+        s.packSet = set; s.oneHanded = set == 1;
+        s.locomotion = Linear(Child(Motion(b, "locomotion"), set), map, Speed(b, "locomotion"));
+        s.aimMove = Directional(Child(Motion(b, "Aim Locomotion"), set), map, Speed(b, "Aim Locomotion"));
+        s.lowCoverHide = Variants(Motion(b, "Cover Low"), map, Speed(b, "Cover Low"), set);
+        s.lowCoverFire = Variants(Motion(b, "Cover Low Fire"), map, Speed(b, "Cover Low Fire"), set);
+        s.highCoverHideLeft = Variants(Motion(b, "Stand Corner Hide L"), map, Speed(b, "Stand Corner Hide L"), set);
+        s.highCoverHideRight = Variants(Motion(b, "Stand Corner Hide R"), map, Speed(b, "Stand Corner Hide R"), set);
+        s.highCoverShootLeft = ClipAt(Motion(b, "Corner Shoot L"), map, Speed(b, "Corner Shoot L"), set);
+        s.highCoverShootRight = ClipAt(Motion(b, "Corner Shoot R"), map, Speed(b, "Corner Shoot R"), set);
+        var upper = Layer(c, "Pack Upper");
+        if (upper != null)
+        {
+            s.shoot = ClipAt(Motion(upper, "Pack Shoot"), map, Speed(upper, "Pack Shoot"), 0, set);
+            s.shootLeanRight = ClipAt(Motion(upper, "Pack Shoot"), map, Speed(upper, "Pack Shoot"), 1, set);
+            s.shootLeanLeft = ClipAt(Motion(upper, "Pack Shoot"), map, Speed(upper, "Pack Shoot"), 2, set);
+            s.reload = ClipAt(Motion(upper, "Pack Reload"), map, Speed(upper, "Pack Reload"), set);
+        }
+        return s;
+    }
+
+    static WeaponAnimationSet BuildOwnSet(WeaponAnimationSet s, AnimatorController c, bool pistol, Dictionary<AnimationClip, AnimationClip> map)
+    {
+        var b = c.layers[0].stateMachine;
+        float p = pistol ? 1f : 0f;
+        s.packSet = 0; s.oneHanded = pistol;
+        s.locomotion = new LinearMix(); s.aimMove = new DirectionalMix(); //The character's own walk and unarmed aim
+        s.lowCoverHide = Variants(Motion(b, "Cover Low"), map, Speed(b, "Cover Low"), 0, -1, p);
+        s.lowCoverFire = Variants(Motion(b, "Cover Low Fire"), map, Speed(b, "Cover Low Fire"), 0);
+        s.highCoverHideLeft = Variants(Motion(b, "Stand Corner Hide L"), map, Speed(b, "Stand Corner Hide L"), 0, -1, p);
+        s.highCoverHideRight = Variants(Motion(b, "Stand Corner Hide R"), map, Speed(b, "Stand Corner Hide R"), 0, -1, p);
+        s.highCoverShootLeft = ClipAt(Motion(b, "Corner Shoot L"), map, Speed(b, "Corner Shoot L"), 0, p);
+        s.highCoverShootRight = ClipAt(Motion(b, "Corner Shoot R"), map, Speed(b, "Corner Shoot R"), 0, p);
+        s.shoot = s.shootLeanLeft = s.shootLeanRight = s.reload = default; //No pack overlays for own clips
+        return s;
+    }
+
+    //Three cover variants: path with -1 where the variant goes
+    static AnimClip[] Variants(Motion m, Dictionary<AnimationClip, AnimationClip> map, float speed, float first, float variantSlot = -1, float after = float.NaN)
+    {
+        var a = new AnimClip[3];
+        for (int v = 0; v < 3; v++)
+            a[v] = float.IsNaN(after) ? ClipAt(m, map, speed, first, v) : ClipAt(m, map, speed, first, v, after);
+        return a;
+    }
+
+    // ---------- profiles ----------
+
+    static void BuildProfile(CharacterAnimationProfile p, AnimatorController c, Dictionary<AnimationClip, AnimationClip> map, Dictionary<string, WeaponAnimationSet> sets)
+    {
+        var b = c.layers[0].stateMachine;
+        var unarmed = Child(Motion(b, "locomotion"), 0);
+        var ubt = unarmed as BlendTree;
+        float locoSpeed = Speed(b, "locomotion");
+        if (ubt != null && ubt.blendParameter == "WeaponPose")
+        {
+            p.unarmed = Linear(Child(unarmed, 0), map, locoSpeed);
+            p.ownPistol = Linear(Child(unarmed, 1), map, locoSpeed);
+            p.ownRifle = Linear(Child(unarmed, 2), map, locoSpeed);
+        }
+        else
+        {
+            p.unarmed = Linear(unarmed, map, locoSpeed);
+            p.ownPistol = new LinearMix(); p.ownRifle = new LinearMix();
+        }
+        var aim0 = Child(Motion(b, "Aim Locomotion"), 0);
+        if (aim0 is BlendTree) p.unarmedAim = Directional(aim0, map, Speed(b, "Aim Locomotion"));
+        else p.unarmedAim = new DirectionalMix { clips = new[] { Resolve(aim0 as AnimationClip, map, 1f, false) }, positions = new[] { Vector2.zero } };
+        p.locomotionFootIK = State(b, "locomotion")?.iKOnFeet ?? false;
+        p.aimFootIK = State(b, "Aim Locomotion")?.iKOnFeet ?? true;
+
+        p.ownRifleSet = sets["Own Rifle"]; p.ownPistolSet = sets["Own Pistol"];
+        p.pistolSet = sets["Pistol"]; p.smgSet = sets["SMG"]; p.shotgunSet = sets["Shotgun"];
+
+        p.aimFadeIn = TransitionTime(State(b, "locomotion"), "Aim Locomotion", 0.2f);
+        p.aimFadeOut = TransitionTime(State(b, "Aim Locomotion"), "locomotion", 0.2f);
+        p.coverFadeIn = AnyTime(b, "Cover Low", 0.25f);
+        p.coverFadeOut = TransitionTime(State(b, "Cover Low"), "locomotion", 0.25f);
+        p.cornerShootFadeIn = AnyTime(b, "Corner Shoot R", 0.2f);
+        p.cornerShootFadeOut = TransitionTime(State(b, "Corner Shoot R"), "locomotion", 0.2f);
+        p.lowFireFadeIn = AnyTime(b, "Cover Low Fire", 0.2f);
+        p.lowFireFadeOut = TransitionTime(State(b, "Cover Low Fire"), "locomotion", 0.2f);
+        p.socialFade = AnyTime(b, "Social Talk", 0.35f);
+        p.sprintBreakOut = 1000f;
+        foreach (var t in b.anyStateTransitions)
+            if (t.destinationState != null && t.destinationState.name == "locomotion")
+                foreach (var cond in t.conditions) if (cond.parameter == "forwardSpeed" && cond.mode == AnimatorConditionMode.Greater) p.sprintBreakOut = cond.threshold;
+
+        p.melee = Action(b, map, "Attack", fadeInFrom: "locomotion");
+        p.hit = Action(b, map, "Melee_Hit_Fullbody_A", "Melee_Hit_Fullbody_C");
+        p.deaths = new[] { Action(b, map, "Death 1"), Action(b, map, "Death 2"), Action(b, map, "Death 3") };
+        p.use = Action(b, map, "Use");
+        p.shield = Action(b, map, "Shield");
+        p.pickUp = Action(b, map, "PickUp");
+        p.pickUpHead = Action(b, map, "PickUpHead");
+        p.roll = Action(b, map, "Sprinting Forward Roll");
+        p.throwGrenade = Action(b, map, "Throw Grenade", "ThrowGrenade");
+        p.empAttack = Action(b, map, "EMP Attack");
+        p.launchDrone = Action(b, map, "LaunchDrone");
+        p.kneelDown = Action(b, map, "Kneel", "Pistol Stand To Kneel");
+        p.kneelIdle = Action(b, map, "Crouching");
+        p.standUp = Action(b, map, "StandUp");
+        p.socialTalk = Action(b, map, "Social Talk");
+        p.socialListen = Action(b, map, "Social Listen");
+        p.socialSmoke = Action(b, map, "Social Smoke");
+    }
+
+    //A one-off state: its clip and speed, the Any State fade into it, and when / how it hands back
+    static ActionClip Action(AnimatorStateMachine b, Dictionary<AnimationClip, AnimationClip> map, string name, string alt = null, string fadeInFrom = null)
+    {
+        var st = State(b, name) ?? (alt != null ? State(b, alt) : null);
+        var a = new ActionClip();
+        if (st == null) return a;
+        var clip = st.motion as AnimationClip;
+        a.anim = clip != null ? Resolve(clip, map, st.speed, st.mirror) : default;
+        a.footIK = st.iKOnFeet;
+        a.fadeIn = fadeInFrom != null ? TransitionTime(State(b, fadeInFrom), st.name, 0.25f) : AnyTime(b, st.name, 0.25f);
+        a.exitTime = 0f; a.fadeOut = 0.25f;
+        foreach (var t in st.transitions)
+        {
+            if (t.conditions.Length > 0 || !t.hasExitTime) continue;
+            a.exitTime = t.exitTime; a.fadeOut = Seconds(t, clip, st.speed);
+            break;
+        }
+        return a;
+    }
+
+    // ---------- reading the controller ----------
+
+    static AnimatorStateMachine Layer(AnimatorController c, string name)
+    {
+        foreach (var l in c.layers) if (l.name == name) return l.stateMachine;
+        return null;
+    }
+
+    static AnimatorState State(AnimatorStateMachine sm, string name)
+    {
+        foreach (var s in sm.states) if (s.state.name == name) return s.state;
+        foreach (var ch in sm.stateMachines) { var f = State(ch.stateMachine, name); if (f != null) return f; }
+        return null;
+    }
+
+    static Motion Motion(AnimatorStateMachine sm, string state) => State(sm, state)?.motion;
+    static float Speed(AnimatorStateMachine sm, string state) => State(sm, state)?.speed ?? 1f;
+
+    //The child of a 1D blend tree at this threshold (a plain clip answers for every threshold)
+    static Motion Child(Motion m, float threshold)
+    {
+        var bt = m as BlendTree;
+        if (bt == null) return m;
+        foreach (var c in bt.children) if (Mathf.Abs(c.threshold - threshold) < 0.01f) return c.motion;
+        return null;
+    }
+
+    //Down nested 1D trees by thresholds to one clip; a clip reached early answers for the rest of the path
+    static AnimClip ClipAt(Motion m, Dictionary<AnimationClip, AnimationClip> map, float stateSpeed, params float[] path)
+    {
+        float timeScale = 1f; bool mirror = false;
+        foreach (float t in path)
+        {
+            var bt = m as BlendTree;
+            if (bt == null) break;
+            Motion next = null;
+            foreach (var c in bt.children)
+                if (Mathf.Abs(c.threshold - t) < 0.01f) { next = c.motion; timeScale = c.timeScale; mirror = c.mirror; break; }
+            m = next;
+        }
+        return Resolve(m as AnimationClip, map, stateSpeed * timeScale, mirror);
+    }
+
+    static LinearMix Linear(Motion m, Dictionary<AnimationClip, AnimationClip> map, float stateSpeed)
+    {
+        var mix = new LinearMix();
+        var bt = m as BlendTree;
+        if (bt == null) return mix;
+        var clips = new List<AnimClip>(); var th = new List<float>();
+        foreach (var c in bt.children)
+        {
+            if (!(c.motion is AnimationClip clip)) continue;
+            clips.Add(Resolve(clip, map, stateSpeed * c.timeScale, c.mirror)); th.Add(c.threshold);
+        }
+        mix.clips = clips.ToArray(); mix.thresholds = th.ToArray();
+        return mix;
+    }
+
+    static DirectionalMix Directional(Motion m, Dictionary<AnimationClip, AnimationClip> map, float stateSpeed)
+    {
+        var mix = new DirectionalMix();
+        var bt = m as BlendTree;
+        if (bt == null) return mix;
+        var clips = new List<AnimClip>(); var pos = new List<Vector2>();
+        foreach (var c in bt.children)
+        {
+            if (!(c.motion is AnimationClip clip)) continue;
+            clips.Add(Resolve(clip, map, stateSpeed * c.timeScale, c.mirror)); pos.Add(c.position);
+        }
+        mix.clips = clips.ToArray(); mix.positions = pos.ToArray();
+        return mix;
+    }
+
+    static AnimClip Resolve(AnimationClip clip, Dictionary<AnimationClip, AnimationClip> map, float speed, bool mirror)
+    {
+        if (clip == null) return default;
+        if (map.TryGetValue(clip, out var o)) clip = o;
+        return AnimClip.Of(clip, speed, mirror);
+    }
+
+    //Any State -> state fade, in seconds
+    static float AnyTime(AnimatorStateMachine sm, string state, float fallback)
+    {
+        foreach (var t in sm.anyStateTransitions)
+            if (t.destinationState != null && t.destinationState.name == state)
+                return Seconds(t, t.destinationState.motion as AnimationClip, t.destinationState.speed);
+        return fallback;
+    }
+
+    static float TransitionTime(AnimatorState from, string to, float fallback)
+    {
+        if (from == null) return fallback;
+        foreach (var t in from.transitions)
+            if (t.destinationState != null && t.destinationState.name == to) return Seconds(t, from.motion as AnimationClip, from.speed);
+        return fallback;
+    }
+
+    //Transition durations are seconds when fixed, else a share of the source clip's length
+    static float Seconds(AnimatorStateTransition t, AnimationClip sourceClip, float sourceSpeed)
+    {
+        if (t.hasFixedDuration || sourceClip == null) return t.duration;
+        return t.duration * sourceClip.length / Mathf.Max(0.01f, Mathf.Abs(sourceSpeed));
+    }
+
+    // ---------- assets and reports ----------
+
+    static void Folder(string path)
+    {
+        if (AssetDatabase.IsValidFolder(path)) return;
+        int i = path.LastIndexOf('/');
+        AssetDatabase.CreateFolder(path.Substring(0, i), path.Substring(i + 1));
+    }
+
+    static T Asset<T>(string name) where T : ScriptableObject
+    {
+        string path = Root + "/" + name + ".asset";
+        var a = AssetDatabase.LoadAssetAtPath<T>(path);
+        if (a != null) return a;
+        a = ScriptableObject.CreateInstance<T>();
+        AssetDatabase.CreateAsset(a, path);
+        return a;
+    }
+
+    static int Count(AnimClip[] a) { int n = 0; if (a != null) foreach (var c in a) if (c.IsSet) n++; return n; }
+
+    static string Describe(WeaponAnimationSet s) =>
+        "walk " + s.locomotion.clips.Length + ", aim-move " + s.aimMove.clips.Length +
+        ", low cover " + Count(s.lowCoverHide) + "/" + Count(s.lowCoverFire) +
+        ", tall cover " + Count(s.highCoverHideLeft) + "+" + Count(s.highCoverHideRight) +
+        ", lean shots " + (s.highCoverShootLeft.IsSet ? 1 : 0) + "+" + (s.highCoverShootRight.IsSet ? 1 : 0) +
+        ", overlays " + (s.shoot.IsSet ? "shoot " : "") + (s.shootLeanRight.IsSet ? "leanR " : "") + (s.shootLeanLeft.IsSet ? "leanL " : "") + (s.reload.IsSet ? "reload" : "");
+
+    static string Describe(CharacterAnimationProfile p)
+    {
+        int actions = 0; var missing = new List<string>();
+        foreach (var (n, a) in new[] { ("melee", p.melee), ("hit", p.hit), ("use", p.use), ("shield", p.shield), ("pickUp", p.pickUp), ("pickUpHead", p.pickUpHead),
+                                       ("roll", p.roll), ("throw", p.throwGrenade), ("emp", p.empAttack), ("drone", p.launchDrone), ("kneel", p.kneelDown),
+                                       ("talk", p.socialTalk), ("listen", p.socialListen), ("smoke", p.socialSmoke) })
+            if (a != null && a.IsSet) actions++; else missing.Add(n);
+        int deaths = 0; foreach (var d in p.deaths) if (d != null && d.IsSet) deaths++;
+        return "unarmed " + p.unarmed.clips.Length + (p.ownPistol.IsSet ? ", own pistol walk " + p.ownPistol.clips.Length : "") +
+               (p.ownRifle.IsSet ? ", own rifle walk " + p.ownRifle.clips.Length : "") + ", unarmed aim " + p.unarmedAim.clips.Length +
+               ", deaths " + deaths + ", actions " + actions + (missing.Count > 0 ? " (none for: " + string.Join(", ", missing) + ")" : "");
+    }
+
+    static string Compare(WeaponAnimationSet a, WeaponAnimationSet b)
+    {
+        var d = new StringBuilder();
+        void Clip(string n, AnimClip x, AnimClip y) { if (x.clip != y.clip || !Mathf.Approximately(x.speed, y.speed) || x.mirror != y.mirror) d.Append(n + " "); }
+        void Arr(string n, AnimClip[] x, AnimClip[] y) { for (int i = 0; i < Mathf.Max(x.Length, y.Length); i++) Clip(n + i, i < x.Length ? x[i] : default, i < y.Length ? y[i] : default); }
+        Arr("walk", a.locomotion.clips, b.locomotion.clips); Arr("aim", a.aimMove.clips, b.aimMove.clips);
+        Arr("lowHide", a.lowCoverHide, b.lowCoverHide); Arr("lowFire", a.lowCoverFire, b.lowCoverFire);
+        Arr("hideL", a.highCoverHideLeft, b.highCoverHideLeft); Arr("hideR", a.highCoverHideRight, b.highCoverHideRight);
+        Clip("shootL", a.highCoverShootLeft, b.highCoverShootLeft); Clip("shootR", a.highCoverShootRight, b.highCoverShootRight);
+        Clip("shoot", a.shoot, b.shoot); Clip("leanR", a.shootLeanRight, b.shootLeanRight); Clip("leanL", a.shootLeanLeft, b.shootLeanLeft); Clip("reload", a.reload, b.reload);
+        return d.ToString();
+    }
+}
