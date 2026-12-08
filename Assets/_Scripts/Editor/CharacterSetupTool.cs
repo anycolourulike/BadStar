@@ -28,6 +28,7 @@ namespace Rambler.EditorTools
         bool placeInScene = true;
         float targetHeight = 1.8f;
         bool prepareModel = true;
+        bool overwrite = false;
         Vector2 logScroll;
         string log = "";
 
@@ -63,6 +64,7 @@ namespace Rambler.EditorTools
             if (EditorGUI.EndChangeCheck() && model != null && string.IsNullOrEmpty(characterName)) characterName = model.name;
             characterName = EditorGUILayout.TextField("Prefab Name", characterName);
             placeInScene = EditorGUILayout.Toggle("Place In Open Scene", placeInScene);
+            overwrite = EditorGUILayout.Toggle(new GUIContent("Replace Existing Prefab", "Rebuild over a prefab of the same name instead of saving a numbered copy."), overwrite);
             prepareModel = EditorGUILayout.Toggle(new GUIContent("Prepare Model First", "Humanoid avatar, real-world height via the import scale, Mixamo bone mapping if Unity's fails, URP materials."), prepareModel);
             using (new EditorGUI.DisabledScope(!prepareModel))
                 targetHeight = EditorGUILayout.FloatField(new GUIContent("Target Height (m)", "Rescale the import to this height when it's more than 12% off. 0 keeps the file's size."), targetHeight);
@@ -132,9 +134,10 @@ namespace Rambler.EditorTools
                     //An unarmed walker: only Hayes' movement setup (no squad AI, weapons or rig)
                     p.sourceCharacter = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/_Prefabs/Characters/Humans/Hayes/Hayes.prefab");
                     p.childrenToCopy = new string[0];
-                    p.onlyComponents = new[] { "Animator", "NavMeshAgent", "Rigidbody", "CapsuleCollider", "ActionScheduler", "Mover" };
+                    //Mover brings Health along (required component), and Health reads its value from BaseStats
+                    p.onlyComponents = new[] { "Animator", "NavMeshAgent", "Rigidbody", "CapsuleCollider", "ActionScheduler", "Mover", "Health", "BaseStats" };
                     p.characterClass = Rambler.Stats.CharacterClass.Human;
-                    p.tag = ""; p.layer = "";
+                    p.tag = "Untagged"; p.layer = "Default"; //Not on anyone's side
                     p.outputFolder = "Assets/_Prefabs/Characters/Humans/Civilians";
                     break;
             }
@@ -185,7 +188,7 @@ namespace Rambler.EditorTools
                 var copiedComponents = CopyRootComponents(source, character, report, profile.onlyComponents);
                 foreach (var child in copiedChildren) copiedComponents.AddRange(child.GetComponentsInChildren<Component>(true));
 
-                int remapped = RemapReferences(copiedComponents, source.transform, root, report);
+                int remapped = RemapReferences(copiedComponents, source.transform, root, avatar, report);
                 report.AppendLine("Repointed " + remapped + " references to " + characterName + ".");
 
                 ApplyProfile(character, source, avatar, report);
@@ -270,11 +273,15 @@ namespace Rambler.EditorTools
 
         //Anything that still points inside the source character is moved to the same object on
         //the new character: first by path (RigLayers/...), then by name (bones such as mixamorig:RightHand)
-        static int RemapReferences(List<Component> components, Transform sourceRoot, Transform root, StringBuilder report)
+        static int RemapReferences(List<Component> components, Transform sourceRoot, Transform root, Avatar newAvatar, StringBuilder report)
         {
             var byName = new Dictionary<string, Transform>();
             foreach (var t in root.GetComponentsInChildren<Transform>(true))
                 if (!byName.ContainsKey(t.name)) byName.Add(t.name, t);
+            //Imported models name their bones their own way (RightForeArm, Right knee, upperarm.R...): match the
+            //source's bones to the new model's through the two Humanoid avatars, then add them to the name lookup
+            foreach (var pair in HumanBoneMap(sourceRoot, newAvatar))
+                if (!byName.ContainsKey(pair.Key) && byName.TryGetValue(pair.Value, out Transform mapped)) byName.Add(pair.Key, mapped);
 
             int count = 0;
             var missing = new HashSet<string>();
@@ -314,6 +321,20 @@ namespace Rambler.EditorTools
             return count;
         }
 
+        //Source bone name -> new model's bone name for every Humanoid bone both avatars map.
+        //The new model's avatar is passed in: by now its Animator holds the source's values (copied components).
+        static Dictionary<string, string> HumanBoneMap(Transform sourceRoot, Avatar dst)
+        {
+            var map = new Dictionary<string, string>();
+            Avatar src = sourceRoot.GetComponent<Animator>()?.avatar;
+            if (src == null || dst == null || !src.isHuman || !dst.isHuman) return map;
+            var dstByHuman = new Dictionary<string, string>();
+            foreach (var hb in dst.humanDescription.human) dstByHuman[hb.humanName] = hb.boneName;
+            foreach (var hb in src.humanDescription.human)
+                if (dstByHuman.TryGetValue(hb.humanName, out string boneName)) map[hb.boneName] = boneName;
+            return map;
+        }
+
         //Helper objects the source added inside its skeleton (e.g. IK elbow hints under a shoulder)
         //don't exist on the new model, so copy them onto the matching bone
         static Transform CopyExtraObject(Transform srcT, Transform root, Dictionary<string, Transform> byName)
@@ -324,18 +345,41 @@ namespace Rambler.EditorTools
 
             var copy = new GameObject(srcT.name).transform;
             copy.SetParent(newParent, false);
-            copy.localPosition = srcT.localPosition;
+            //Some imports carry a scale on every bone (e.g. 100 from centimetres): keep the marker the same distance
+            //from its bone in metres, not in the bone's own units
+            Vector3 ratio = Divide(srcT.parent.lossyScale, newParent.lossyScale);
+            copy.localPosition = Vector3.Scale(srcT.localPosition, ratio);
             copy.localRotation = srcT.localRotation;
-            copy.localScale = srcT.localScale;
+            copy.localScale = Vector3.Scale(srcT.localScale, ratio);
             byName[copy.name] = copy;
             return copy;
+        }
+
+        static Vector3 Divide(Vector3 a, Vector3 b)
+        {
+            return new Vector3(Mathf.Abs(b.x) > 1e-6f ? a.x / b.x : 1f, Mathf.Abs(b.y) > 1e-6f ? a.y / b.y : 1f, Mathf.Abs(b.z) > 1e-6f ? a.z / b.z : 1f);
+        }
+
+        //Guns are spawned under the hand socket with the source's offsets. On a skeleton whose bones carry a scale
+        //(e.g. 100) the gun would come out that much bigger and further away, so give it a child socket that cancels it
+        static Transform UnscaledSocket(Transform hand, StringBuilder report)
+        {
+            Vector3 s = hand.lossyScale;
+            if (Mathf.Abs(s.x - 1f) < 0.05f && Mathf.Abs(s.y - 1f) < 0.05f && Mathf.Abs(s.z - 1f) < 0.05f) return hand;
+            var socket = hand.Find("WeaponSocket");
+            if (socket == null) { socket = new GameObject("WeaponSocket").transform; socket.SetParent(hand, false); }
+            socket.localPosition = Vector3.zero; socket.localRotation = Quaternion.identity;
+            socket.localScale = Divide(Vector3.one, s);
+            report.AppendLine("Hand bone is scaled " + s.ToString("F2") + ": guns hang from a 'WeaponSocket' child that cancels it.");
+            return socket;
         }
 
         void ApplyProfile(GameObject character, GameObject source, Avatar avatar, StringBuilder report)
         {
             Transform root = character.transform;
-            if (!string.IsNullOrEmpty(profile.tag)) character.tag = profile.tag;
-            int layer = LayerMask.NameToLayer(profile.layer);
+            //A blank tag or layer in the profile means "the same as the source" (e.g. Squad keeps Hayes' Companion / Player)
+            character.tag = !string.IsNullOrEmpty(profile.tag) ? profile.tag : source.tag;
+            int layer = !string.IsNullOrEmpty(profile.layer) ? LayerMask.NameToLayer(profile.layer) : source.layer;
             if (layer >= 0) character.layer = layer;
 
             var anim = character.GetComponent<Animator>();
@@ -362,6 +406,8 @@ namespace Rambler.EditorTools
                 var so = new SerializedObject(fighter);
                 if (profile.startingWeapon != null) so.FindProperty("weaponConfig").objectReferenceValue = profile.startingWeapon;
                 if (fighter.handTransform == null) so.FindProperty("handTransform").objectReferenceValue = FindHand(root, anim);
+                var hand = so.FindProperty("handTransform").objectReferenceValue as Transform;
+                if (hand != null) so.FindProperty("handTransform").objectReferenceValue = UnscaledSocket(hand, report);
                 if (rigAnim != null) so.FindProperty("rigController").objectReferenceValue = rigAnim;
                 so.ApplyModifiedPropertiesWithoutUndo();
                 if (fighter.handTransform == null) report.AppendLine("Warning: no right hand bone found; set Fighter > Hand Transform by hand.");
@@ -449,7 +495,8 @@ namespace Rambler.EditorTools
         string SavePrefab(GameObject character, StringBuilder report)
         {
             EnsureFolder(profile.outputFolder);
-            string path = AssetDatabase.GenerateUniqueAssetPath(profile.outputFolder + "/" + characterName + ".prefab");
+            string path = profile.outputFolder + "/" + characterName + ".prefab";
+            if (!overwrite) path = AssetDatabase.GenerateUniqueAssetPath(path); //Otherwise a rebuild replaces it (same GUID, scene copies update)
             if (placeInScene) PrefabUtility.SaveAsPrefabAssetAndConnect(character, path, InteractionMode.AutomatedAction, out bool ok);
             else PrefabUtility.SaveAsPrefabAsset(character, path);
             return path;

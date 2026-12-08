@@ -46,6 +46,20 @@ public class WeaponIK : MonoBehaviour
         {
             boneTransforms[i] = anim.GetBoneTransform(humanBones[i].bone);
         }
+        //Imported skeletons don't all have every spine bone (some have no Chest): use the next one down that
+        //isn't in the list already, otherwise that entry is skipped
+        for(int i = 0; i < boneTransforms.Length; i++)
+        {
+            if (boneTransforms[i] != null) continue;
+            var b = humanBones[i].bone;
+            var fallbacks = b == HumanBodyBones.UpperChest ? new[] { HumanBodyBones.Chest, HumanBodyBones.Spine }
+                          : b == HumanBodyBones.Chest ? new[] { HumanBodyBones.Spine } : new HumanBodyBones[0];
+            foreach (var f in fallbacks)
+            {
+                var t = anim.GetBoneTransform(f);
+                if (t != null && System.Array.IndexOf(boneTransforms, t) < 0) { boneTransforms[i] = t; break; }
+            }
+        }
     }
 
     Vector3 GetTargetPosition() 
@@ -89,6 +103,7 @@ public class WeaponIK : MonoBehaviour
              for (int b = 0; b < boneTransforms.Length; b++)
              {
                 Transform bone = boneTransforms[b];
+                if (bone == null) continue;
                 float boneWeight = humanBones[b].weight * weight;
                 AimAtTarget(bone, targetPosition, boneWeight); 
              }

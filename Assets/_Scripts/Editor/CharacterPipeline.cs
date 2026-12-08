@@ -148,7 +148,13 @@ namespace Rambler.EditorTools
         {
             var rig = character.transform.Find("RigLayers");
             if (rig == null) return;
-            float srcY = ChestHeight(source), newY = ChestHeight(character);
+            //Compare the same bone on both bodies: the highest chest bone both skeletons map (some imports have no Chest)
+            float srcY = 0f, newY = 0f;
+            foreach (var bone in new[] { "UpperChest", "Chest", "Spine" })
+            {
+                srcY = ChestHeight(source, bone); newY = ChestHeight(character, bone);
+                if (srcY > 0f && newY > 0f) break;
+            }
             if (srcY <= 0f || newY <= 0f) { r.AppendLine("Weapon rig: couldn't find the chest bones to compare; RigLayers left as copied."); return; }
             float delta = (newY - srcY) / Mathf.Max(0.0001f, character.transform.lossyScale.y);
             if (Mathf.Abs(delta) < 0.02f) { r.AppendLine("Weapon rig: chest heights match; RigLayers unchanged."); return; }
@@ -158,7 +164,7 @@ namespace Rambler.EditorTools
 
         //Chest height above the feet, in metres, with the body in the same neutral humanoid pose (all muscles at zero) so different
         //rest poses (A-pose, T-pose) don't skew the comparison. Works on prefab assets (measured on a temporary copy).
-        static float ChestHeight(GameObject go)
+        static float ChestHeight(GameObject go, string chestBone)
         {
             var src = go.GetComponent<Animator>();
             if (src == null || src.avatar == null || !src.avatar.isHuman) return 0f;
@@ -170,7 +176,7 @@ namespace Rambler.EditorTools
                 var pose = new HumanPose(); h.GetHumanPose(ref pose);
                 for (int i = 0; i < pose.muscles.Length; i++) pose.muscles[i] = 0f;
                 h.SetHumanPose(ref pose); h.Dispose();
-                Transform chest = FindHumanBone(tmp, an.avatar, "UpperChest") ?? FindHumanBone(tmp, an.avatar, "Chest");
+                Transform chest = FindHumanBone(tmp, an.avatar, chestBone);
                 Transform lf = FindHumanBone(tmp, an.avatar, "LeftFoot"), rf = FindHumanBone(tmp, an.avatar, "RightFoot");
                 if (chest == null || lf == null || rf == null) return 0f;
                 float feet = Mathf.Min(lf.position.y, rf.position.y);
