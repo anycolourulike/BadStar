@@ -78,6 +78,7 @@ namespace Rambler.Combat
         Animator anim;
         Mover mover;
         CoverUser coverUser;
+        CoverKneelAim kneelAim;
         EnemyAI enemyAI;
         CompanionBrain companionBrain;
 
@@ -111,6 +112,7 @@ namespace Rambler.Combat
             weaponIk = GetComponent<WeaponIK>();
             anim = GetComponent<Animator>();
             coverUser = GetComponent<CoverUser>();
+            kneelAim = GetComponent<CoverKneelAim>();
             enemyAI = GetComponent<EnemyAI>();
             companionBrain = GetComponent<CompanionBrain>();
             if (weaponConfig == null)
@@ -229,7 +231,7 @@ namespace Rambler.Combat
             bool dashingToCover = coverUser != null && coverUser.IsMovingToCover && !FireOnTheMove;
             SteerByAgent(enemyPos == null || (weaponConfig != null && weaponConfig.isMelee) || dashingToCover);
             if (enemyPos == null) { return; }
-            if (this.gameObject.CompareTag("Enemy")) { enemyPos = TargetCap.transform; }
+            if (this.gameObject.CompareTag("Enemy") && TargetCap != null) { enemyPos = TargetCap.transform; } //Guards aim at the target's capsule
             if (enemyPos.CompareTag("AIConversant")) return;
             if (attackDoor != null && attackDoor.State == Rambler.Ship.ShipDoorDamage.DamageState.Destroyed) { CancelTarget(); return; } //Nothing left to hit
             if (HoldTarget && IsTargetDead()) { CancelTarget(); return; }
@@ -260,6 +262,8 @@ namespace Rambler.Combat
         {
             //Hidden in cover between bursts (CoverUser's fire rhythm): no aiming round the wall, no firing
             if (coverUser != null && coverUser.HoldingFire) return;
+            //Mid-reload (the pack reload clip is still playing): wait for it, even if the magazine is already refilled
+            if (kneelAim != null && kneelAim.IsReloading) return;
             if (!this.gameObject.CompareTag("Player"))
             {                
                 if (activeWeapon.curClip <= 0)
@@ -535,6 +539,7 @@ namespace Rambler.Combat
 
         Vector3 GetEnemyLocation()
         {
+            if (CombatTarget == null) return hitPointVector = enemyPos != null ? enemyPos.position : transform.position + transform.forward * 10f; //Nothing to lead
             return hitPointVector = CombatTarget.TargetFuturePos(activeWeapon.AimTransform().position);
         }
 
@@ -548,6 +553,8 @@ namespace Rambler.Combat
                 ActiveWeaponInit();
             }
             if (weaponConfig != null && weaponConfig.isMelee && weaponRef != null) GripBlade(weaponRef.transform);
+            //Pack guns (pistol, SMG, shotgun) sit in the hand the way the pack's own guns do, on any skeleton
+            else if (weaponRef != null && kneelAim != null && PackAnimSet > 0) kneelAim.FitGun(weaponRef.transform, activeWeapon);
             ApplyAnimatorFor(animator);
         }
 
@@ -560,7 +567,7 @@ namespace Rambler.Combat
             Transform hand = anim.GetBoneTransform(HumanBodyBones.RightHand);
             Transform lower = anim.GetBoneTransform(HumanBodyBones.RightLowerArm);
             if (hand == null || lower == null) return;
-            if (!HandAxesFromTPose(hand, out Vector3 fingersLocal, out Vector3 thumbLocal)) return;
+            if (!HandFrame.RightHandAxes(anim, out Vector3 fingersLocal, out Vector3 thumbLocal)) return;
 
             //The prop's longest mesh is the blade
             MeshFilter blade = null; float longest = 0f;
@@ -604,22 +611,6 @@ namespace Rambler.Combat
             prop.SetParent(hand, true); //On the hand bone itself, so finger curl does not twist it mid-swing
         }
 
-        //The right hand's finger and thumb directions in its own space, read from the avatar's T-pose
-        bool HandAxesFromTPose(Transform hand, out Vector3 fingersLocal, out Vector3 thumbLocal)
-        {
-            fingersLocal = thumbLocal = Vector3.zero;
-            var rest = new System.Collections.Generic.Dictionary<string, Quaternion>();
-            foreach (var sb in anim.avatar.humanDescription.skeleton) rest[sb.name] = sb.rotation;
-            if (!rest.ContainsKey(hand.name)) return false;
-            //Hand rotation relative to the character root in the T-pose
-            Quaternion q = Quaternion.identity;
-            for (Transform t = hand; t != null && t != anim.transform; t = t.parent)
-                q = (rest.TryGetValue(t.name, out var r) ? r : t.localRotation) * q;
-            Quaternion inv = Quaternion.Inverse(q);
-            fingersLocal = inv * Vector3.right;   //The right arm reaches out to the character's right
-            thumbLocal = inv * Vector3.forward;   //Palm down, so the thumb points forward
-            return true;
-        }
 
         //The character's own controller, and a copy of it with the punch swapped for the melee weapon's swing
         RuntimeAnimatorController baseController;

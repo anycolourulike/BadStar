@@ -141,7 +141,7 @@ namespace Rambler.Testing
                 if (gun != null && fighter.weaponConfig != null && !fighter.weaponConfig.isMelee)
                 {
                     if (gun.CurClip > 0) refillAt = -1f;
-                    else if (refillAt < 0f) refillAt = Time.time + 0.8f;
+                    else if (refillAt < 0f) refillAt = Time.time + 1.6f; //As EnemyAI's reloadTime
                     else if (Time.time >= refillAt) { gun.Setup(fighter.weaponConfig, character, -1, 0); refillAt = -1f; }
                 }
                 yield return null;

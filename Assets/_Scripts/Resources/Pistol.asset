@@ -14,7 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   animatorOverride: {fileID: 0}
   activeWeapon: {fileID: 65811528693937898, guid: 3cae0c16431a6d34194d0464be5a765a, type: 3}
-  equippedPrefab: {fileID: 8965517654595569865, guid: 3cae0c16431a6d34194d0464be5a765a, type: 3}
+  equippedPrefab: {fileID: 8965517654595569865, guid: 7deaa906cd4e12145948f739c3c6bbd0, type: 3}
   projectile: {fileID: 4287304663912672958, guid: e9250910483d79a49afa980d92c69d91, type: 3}
   weaponTitle: pistol
   isGrenadeLauncher: 0
@@ -23,9 +23,19 @@ MonoBehaviour:
   isRifle: 0
   isMelee: 0
   isEMP: 0
+  meleeSwing: {fileID: 0}
   fireInterval: 0.6
   magazineSize: 0
   maxReserve: 0
+  damage: 0
+  range: 0
+  pellets: 0
+  pelletSpread: 0
+  stunSeconds: 0
+  burstShots: {x: 0, y: 0}
+  burstPause: {x: 0, y: 0}
+  baseSpread: 0
+  kickPerShot: 0
   itemID: 0283dd68-d444-4fac-abb5-af5bc76913b6
   displayName: pistol
   description: 

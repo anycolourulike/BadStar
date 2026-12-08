@@ -22,6 +22,11 @@ namespace Rambler.Combat
         [SerializeField] float turnSpeed = 540f;
         [Tooltip("High cover: how far the character steps past the edge to shoot.")]
         [SerializeField] float stepOut = 0.6f;
+        [Tooltip("Tall cover: to shoot, side-step out past the wall's open edge and fire standing (the normal aim), instead of " +
+                 "leaning the gun out round the edge. Hides facing the wall as usual.")]
+        [SerializeField] bool stepOutToShoot = false;
+        [Tooltip("With stepOutToShoot: how far past the open edge the body stands to shoot.")]
+        [SerializeField] float stepOutPastEdge = 0.45f;
         [Tooltip("Wall-facing tall cover (TacticalMoves pistol / SMG): how far sideways the lean-out clip carries the gun " +
                  "(x pistol, y SMG). The character hides and leans from one spot, just far enough along the wall for the gun " +
                  "to clear the edge, so popping out to shoot needs no step at all.")]
@@ -209,12 +214,18 @@ namespace Rambler.Combat
             Vector3 spot = current.transform.position;
             bool leanClips = fighter != null && fighter.PackAnimSet > 0;
             bool wallFacing = !low && leanClips;
-            LeanAiming = wallFacing && shooting && InLeanCone(current, fighter.EnemyPos.position);
-            ownCornerClips = !low && shooting && !LeanAiming;
+            bool sideStep = !low && stepOutToShoot; //Steps clear of the wall to fire, on the ordinary aim
+            LeanAiming = wallFacing && shooting && !sideStep && InLeanCone(current, fighter.EnemyPos.position);
+            ownCornerClips = !low && shooting && !LeanAiming && !sideStep;
             if (!low)
             {
                 //Wall-facing: one spot for hiding and leaning out. Otherwise step out past the edge to shoot.
                 if (wallFacing && (!shooting || LeanAiming)) spot += OpenSide(current) * LeanOffset(current, fighter.PackAnimSet);
+                else if (shooting && sideStep)
+                {
+                    float edge = current.OpenEdge; //0: no wall found, -1: wall runs on past 1.5 m
+                    spot += OpenSide(current) * (edge > 0f ? edge + stepOutPastEdge : stepOut);
+                }
                 else if (shooting) spot += OpenSide(current) * stepOut;
             }
             Vector3 offset = spot - transform.position;
@@ -260,7 +271,7 @@ namespace Rambler.Combat
             if (hasLowFire) anim.SetBool(CoverLowFire, kneelFire);
             SetParams(low && !shooting,
                       !low && !shooting && left, !low && !shooting && !left,
-                      !low && shooting && left, !low && shooting && !left);
+                      !low && shooting && !sideStep && left, !low && shooting && !sideStep && !left);
         }
 
         //Hide for one of the hide times, fire for burstTime, repeat. Returns true while it should be out firing.
