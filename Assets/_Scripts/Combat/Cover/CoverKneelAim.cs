@@ -73,19 +73,11 @@ namespace Rambler.Combat
         /// <summary>A pack gun is held and this component is holding it (the weapon rigs are off).</summary>
         public bool Active => holdWeight > 0.001f;
 
-        //Pack shoot / reload overlay on the "Pack Upper" layer
-        static readonly int PackShootHash = Animator.StringToHash("PackShoot");
-        static readonly int PackReloadHash = Animator.StringToHash("PackReload");
-        static readonly int PackShootState = Animator.StringToHash("Pack Shoot");
-        static readonly int PackReloadState = Animator.StringToHash("Pack Reload");
-        //Which shot the overlay plays: 0 standing, 1 leaning out round a tall cover's right edge, 2 its left edge
-        static readonly int PackShootPoseHash = Animator.StringToHash("PackShootPose");
-        static readonly int CornerShootR = Animator.StringToHash("Corner Shoot R");
-        static readonly int CornerShootL = Animator.StringToHash("Corner Shoot L");
-        bool hasShootPose;
+        //Pack shoot / reload overlays on the upper body
+        Rambler.Anim.CharacterAnimation anims; //All animation goes through this (Mecanim or Animancer)
+        bool hasOverlay;
         [Tooltip("Seconds the pack reload takes (the left hand leaves the gun meanwhile).")]
         [SerializeField] float packReloadTime = 1.9f;
-        int upperLayer = -1;
         float reloadUntil;
         ActiveWeapon hooked;
         bool Reloading => Time.time < reloadUntil;
@@ -122,8 +114,9 @@ namespace Rambler.Combat
             leftArm.SetChain(la, lf, lh, transform);
             leftArm.goal = AvatarIKGoal.LeftHand;
             leftArm.bendModifier = IKSolverLimb.BendModifier.Animation; //Keep the clip's elbow
-            upperLayer = anim.GetLayerIndex("Pack Upper");
-            foreach (var p in anim.parameters) if (p.nameHash == PackShootPoseHash) hasShootPose = true;
+            anims = Rambler.Anim.CharacterAnimation.For(this);
+            if (anims == null) { enabled = false; return; }
+            hasOverlay = anims.Has(Rambler.Anim.AnimFeature.PackOverlay);
             ready = true;
         }
 
@@ -198,21 +191,6 @@ namespace Rambler.Combat
 
         // ---------- overlays ----------
 
-        //The state that is (or is becoming) current
-        int TargetState()
-        {
-            return anim.IsInTransition(0) ? anim.GetNextAnimatorStateInfo(0).shortNameHash : anim.GetCurrentAnimatorStateInfo(0).shortNameHash;
-        }
-
-        //Is the heaviest clip playing on the base layer one of the TacticalMoves pack's (named Anim_...)?
-        bool PackClipPlaying()
-        {
-            var infos = anim.IsInTransition(0) ? anim.GetNextAnimatorClipInfo(0) : anim.GetCurrentAnimatorClipInfo(0);
-            float best = 0f; string name = null;
-            foreach (var ci in infos) if (ci.weight > best && ci.clip != null) { best = ci.weight; name = ci.clip.name; }
-            return name != null && name.StartsWith("Anim_");
-        }
-
         void OnDisable()
         {
             Hook(null);
@@ -230,21 +208,15 @@ namespace Rambler.Combat
 
         void OnFired()
         {
-            if (upperLayer < 0 || !Active || !packClip || Reloading) return;
-            if (hasShootPose)
-            {
-                int s = TargetState();
-                anim.SetFloat(PackShootPoseHash, s == CornerShootR ? 1f : s == CornerShootL ? 2f : 0f);
-            }
-            anim.SetTrigger(PackShootHash);
+            if (!hasOverlay || !Active || !packClip || Reloading) return;
+            anims.PackShoot(anims.CornerShot()); //The standing shot over a lean would pull the upper body back square
         }
 
         void OnReloading()
         {
-            if (upperLayer < 0 || !PackGun || Reloading) return;
+            if (!hasOverlay || !PackGun || Reloading) return;
             reloadUntil = Time.time + packReloadTime;
-            anim.ResetTrigger(PackShootHash);
-            anim.SetTrigger(PackReloadHash);
+            anims.PackReload();
         }
 
         // ---------- 2. Rigs off while a pack gun is held ----------
@@ -255,20 +227,12 @@ namespace Rambler.Combat
             var gun = fighter != null ? fighter.activeWeapon : null;
             Hook(gun);
             bool holding = PackGun && gun != null && gun.gameObject.activeInHierarchy;
-            packClip = holding && PackClipPlaying();
-            firing = packClip && System.Array.IndexOf(fireHashes, TargetState()) >= 0;
+            packClip = holding && anims.PlayingPackClip();
+            firing = packClip && anims.InState(fireHashes);
 
             //NPCs wait out an empty magazine before refilling: show the reload while they wait
             if (hooked != null && hooked.CurClip <= 0 && !Reloading && holding && packClip) OnReloading();
-            if (upperLayer >= 0)
-            {
-                //The layer's resting state is empty (a default arms-down pose), so the layer fades out before the clip ends
-                var st = anim.GetCurrentAnimatorStateInfo(upperLayer);
-                bool overlay = st.shortNameHash == PackShootState || st.shortNameHash == PackReloadState;
-                float t = st.normalizedTime;
-                float target = !overlay ? 0f : t < 0.78f ? 1f : Mathf.Clamp01(1f - (t - 0.78f) / 0.12f);
-                anim.SetLayerWeight(upperLayer, Mathf.MoveTowards(anim.GetLayerWeight(upperLayer), target, Time.deltaTime / 0.06f));
-            }
+            anims.UpdatePackOverlay(Time.deltaTime);
 
             float step = Time.deltaTime / Mathf.Max(0.01f, blendTime);
             holdWeight = Mathf.MoveTowards(holdWeight, holding ? 1f : 0f, step);

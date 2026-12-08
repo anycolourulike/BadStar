@@ -271,13 +271,13 @@ namespace Rambler.Combat
                 switch(this.weaponType)
                 {
                     case WeaponType.pistol:
-                        rigController.SetTrigger("ReloadPistol");
+                        RigTrigger("ReloadPistol");
                         break;
                     case WeaponType.smg:
-                        rigController.SetTrigger("ReloadSMG");
+                        RigTrigger("ReloadSMG");
                         break;
                     case WeaponType.rifle:
-                        rigController.SetTrigger("ReloadRifle");
+                        RigTrigger("ReloadRifle");
                         break;
                     //Shotgun, launcher and plasma have no reload animation yet
                 }
@@ -333,26 +333,34 @@ namespace Rambler.Combat
             }
         }
 
+        //Shot and reload moves on the weapon rig go through the owner's animation (CharacterAnimation)
+        void RigTrigger(string trigger)
+        {
+            var a = owner != null ? Rambler.Anim.CharacterAnimation.For(owner.transform) : null;
+            if (a != null) a.RigTrigger(trigger);
+            else if (rigController != null) rigController.SetTrigger(trigger);
+        }
+
         void ShootAnim()
         {
             Fired?.Invoke();
             if (rigController == null) return;
             if(isNPC)
             {
-                rigController.SetTrigger("Shoot");
+                RigTrigger("Shoot");
             }
             else
             {
                switch(this.weaponType)
                {
                 case WeaponType.pistol:
-                    rigController.SetTrigger("ShootPistol");
+                    RigTrigger("ShootPistol");
                     break;
                 case WeaponType.smg:
-                    rigController.SetTrigger("ShootSMG");
+                    RigTrigger("ShootSMG");
                     break;
                 case WeaponType.rifle:
-                    rigController.SetTrigger("ShootRifle");
+                    RigTrigger("ShootRifle");
                     break;
                }
             }

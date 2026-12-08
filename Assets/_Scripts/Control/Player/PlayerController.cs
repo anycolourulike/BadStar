@@ -36,6 +36,7 @@ namespace Rambler.Control
         Transform handTransform;
         Animator rigController;        
         Animator anim;
+        Rambler.Anim.CharacterAnimation anims; //All animation goes through this (Mecanim or Animancer)
        
         NavMeshAgent agent; 
         WeaponIK weaponIK;
@@ -94,6 +95,7 @@ namespace Rambler.Control
 
            fighter = GetComponent<Fighter>();
            anim = GetComponent<Animator>();
+           anims = Rambler.Anim.CharacterAnimation.For(this);
            mover = GetComponent<Mover>();
 
            //Characters made controllable at runtime (hacked robots) arrive without these wired up
@@ -245,7 +247,7 @@ namespace Rambler.Control
                 {
                     mover.StartMoveAction(target, 50f);
                     mover.FaceFlat(target);
-                    anim.SetTrigger("Roll");
+                    anims.Roll();
                 }
                 lastTapTime = Time.time;
             }
@@ -405,7 +407,7 @@ namespace Rambler.Control
                      if (pickUp == null) break;
                      fighter.SetLastWeapon = fighter.weaponConfig; 
                      fighter.EquipUnarmed();  
-                     anim.SetTrigger("PicKUPHead");
+                     anims.PickUpHead();
                      pickUp.PickUpItem(); 
                      break;
 
@@ -413,7 +415,7 @@ namespace Rambler.Control
                      if (weaponPU != null) mover.FaceFlat(weaponPU.transform.position);
                      fighter.SetLastWeapon = fighter.weaponConfig; 
                      fighter.EquipUnarmed();                
-                     anim.SetTrigger("use");
+                     anims.Use();
                      DoorOpen.doorUnlocked();
                      //notify doors to open
                      //play SFX
@@ -424,7 +426,7 @@ namespace Rambler.Control
                     if (pickUp == null) break;
                     weaponToEquip = fighter.weaponConfig;
                     fighter.EquipUnarmed();
-                    anim.SetTrigger("pickUp");
+                    anims.PickUp();
                     pickUp.PickUpItem();
                     Invoke("EquipWeaponAfterMedKitPU", 1.5f);
                     break;
@@ -488,14 +490,14 @@ namespace Rambler.Control
         {
            activeWeapon = fighter != null ? fighter.activeWeapon : null;
            if (activeWeapon == null) return; //Bare hands
-           anim.SetTrigger("Reload");
+           anims.ReloadBody();
            activeWeapon.Reload();
         }
       
         public void AtWayPoint(String command)
         {
             string _command = command;
-            anim.SetTrigger(command);
+            anims.Command(command);
         }
 
         public void ToggleShields()

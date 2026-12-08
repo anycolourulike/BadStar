@@ -72,9 +72,7 @@ namespace Rambler.Movement
         static readonly Vector2 PackPistolWalkTop = new Vector2(1.01f, 2.70f); //Anim_HandGunWalkForward01 / RunForward01
         static readonly Vector2 PackSmgWalkTop = new Vector2(1.07f, 2.67f);    //Anim_SMGWalkForward01 / RunForward01
         static readonly Vector2 PackShotgunWalkTop = new Vector2(1.01f, 2.69f); //Anim_ShotGunWalkForward01 / RunForward01
-        static readonly int LocoSetHash = Animator.StringToHash("LocoSet");
         bool hasLocoSet;
-        bool paramsScanned;
 
         int PackSet()
         {
@@ -121,12 +119,6 @@ namespace Rambler.Movement
         [SerializeField] float maxAimBackSpeed = 1.0f;
         [Tooltip("Top speed side-stepping while aiming (m/s): nobody walks sideways quickly.")]
         [SerializeField] float maxAimSideSpeed = 0.75f;
-        static readonly int MoveXHash = Animator.StringToHash("MoveX");
-        static readonly int MoveZHash = Animator.StringToHash("MoveZ");
-        static readonly int AimingHash = Animator.StringToHash("Aiming");
-        static readonly int AimSetHash = Animator.StringToHash("AimSet");
-        static readonly int AimPlaybackHash = Animator.StringToHash("AimPlayback");
-        bool hasAimPlayback;
 
         //TacticalMoves aim-movement clip speeds (normalized units/s) by direction: F, FR, R, BR, B, BL, L, FL
         static readonly float[] PistolWalk = { 1.01f, 0.89f, 0.51f, 0.89f, 0.96f, 0.93f, 0.41f, 0.92f };
@@ -164,9 +156,8 @@ namespace Rambler.Movement
         Combat.Fighter aimFighter;
         bool hasAimParams;
 
-        static readonly int ForwardSpeedHash = Animator.StringToHash("forwardSpeed");
-        static readonly int LocoSpeedHash = Animator.StringToHash("LocoSpeed");
         Animator animator;
+        Rambler.Anim.CharacterAnimation anims; //All animation goes through this (Mecanim or Animancer)
         bool hasLocoSpeed;
 
         NavMeshAgent navMeshAgent;
@@ -383,11 +374,11 @@ namespace Rambler.Movement
         {
             if (animator == null) animator = GetComponent<Animator>();
             if (animator == null) return;
-            if (!paramsScanned) //Separate from the lookup above: the root motion coupling may have found the animator first
-            {
-                paramsScanned = true;
-                foreach (var p in animator.parameters) { if (p.nameHash == LocoSetHash) hasLocoSet = true; if (p.nameHash == LocoSpeedHash) hasLocoSpeed = true; if (p.nameHash == AimingHash) hasAimParams = true; if (p.nameHash == AimSetHash) hasAimSet = true; if (p.nameHash == AimPlaybackHash) hasAimPlayback = true; }
-            }
+            if (anims == null) anims = Rambler.Anim.CharacterAnimation.For(this);
+            if (anims == null) return;
+            //What this character's animation set can show (the fields are also read by PackSet)
+            hasLocoSpeed = anims.Has(Rambler.Anim.AnimFeature.LocoSpeed); hasLocoSet = anims.Has(Rambler.Anim.AnimFeature.LocoSet);
+            hasAimParams = anims.Has(Rambler.Anim.AnimFeature.Aiming); hasAimSet = anims.Has(Rambler.Anim.AnimFeature.AimSet);
             if (navMeshAgent == null) navMeshAgent = GetComponent<NavMeshAgent>();
             Vector3 localVelocity = transform.InverseTransformDirection(navMeshAgent.velocity);
             float speed = localVelocity.z;
@@ -420,12 +411,12 @@ namespace Rambler.Movement
                         playback = Mathf.Clamp(speed / Mathf.Max(0.1f, speeds.y), 1f, maxAnimSpeedUp);
                         if (bridgeWalkRunGap && speed >= speeds.y) speed = Mathf.Max(speed, runBlendThreshold); //Pure run, no walk mixed in
                     }
-                    animator.SetFloat(LocoSpeedHash, playback);
+                    anims.SetLocomotionPlayback(playback);
                 }
             }
             //A short damp so switching between walk and run crossfades instead of popping
-            if (hasLocoSet) animator.SetFloat(LocoSetHash, PackSet()); //Unarmed / pack pistol / pack SMG walk-run set
-            animator.SetFloat(ForwardSpeedHash, speed, bridgeWalkRunGap ? 0.12f : 0f, Time.deltaTime);
+            if (hasLocoSet) anims.SetLocomotionSet(PackSet()); //Unarmed / pack pistol / pack SMG walk-run set
+            anims.SetForwardSpeed(speed, bridgeWalkRunGap ? 0.12f : 0f);
 
             //Aiming: the Fighter is steering the body at a target, so movement can be any direction relative to the facing
             if (hasAimParams)
@@ -435,22 +426,20 @@ namespace Rambler.Movement
                 if (hasAimSet)
                 {
                     if (aimFighter == null) aimFighter = GetComponent<Combat.Fighter>();
-                    animator.SetFloat(AimSetHash, aimFighter != null ? aimFighter.PackAnimSet : 0);
+                    anims.SetAimSet(aimFighter != null ? aimFighter.PackAnimSet : 0);
                 }
                 Vector3 lv = transform.InverseTransformDirection(navMeshAgent.velocity); lv.y = 0f;
                 float moveAngle = lv.sqrMagnitude > 0.04f ? Mathf.Abs(Vector3.SignedAngle(Vector3.forward, lv, Vector3.up)) : 0f;
                 //Heading straight for the target is just walking forward: the regular (speed-matched) locomotion does that best
                 bool strafing = aiming && lv.sqrMagnitude > 0.04f && moveAngle > 30f;
-                animator.SetBool(AimingHash, strafing || (aiming && lv.sqrMagnitude <= 0.04f));
+                anims.SetAiming(strafing || (aiming && lv.sqrMagnitude <= 0.04f));
                 if (aiming && moveAngle > 110f && navMeshAgent.speed > maxAimBackSpeed) navMeshAgent.speed = maxAimBackSpeed;
                 else if (aiming && moveAngle > 60f && navMeshAgent.speed > maxAimSideSpeed) navMeshAgent.speed = maxAimSideSpeed;
                 float k = animator.isHuman ? Mathf.Max(0.01f, animator.humanScale * transform.lossyScale.y) : 1f;
                 int set = hasAimSet && aimFighter != null ? aimFighter.PackAnimSet : 0;
                 Vector2 feed = new Vector2(lv.x / k, lv.z / k); float aimPlayback = 1f;
                 if (set > 0) AimFeed(set, feed, out feed, out aimPlayback);
-                animator.SetFloat(MoveXHash, feed.x, 0.1f, Time.deltaTime);
-                animator.SetFloat(MoveZHash, feed.y, 0.1f, Time.deltaTime);
-                if (hasAimPlayback) animator.SetFloat(AimPlaybackHash, aimPlayback, 0.1f, Time.deltaTime);
+                anims.SetAimMove(feed, aimPlayback);
                 if (aiming && navMeshAgent.speed > maxAimMoveSpeed) navMeshAgent.speed = maxAimMoveSpeed;
             }
         }

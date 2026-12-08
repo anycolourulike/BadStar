@@ -82,6 +82,7 @@ namespace Rambler.Control
 
         NavMeshAgent agent;
         Animator anim;
+        Rambler.Anim.CharacterAnimation anims; //All animation goes through this (Mecanim or Animancer)
         Fighter fighter;
         Mover mover;
         Health health;
@@ -96,7 +97,6 @@ namespace Rambler.Control
         [Tooltip("Seconds to reload once the magazine runs dry.")]
         [SerializeField] float reloadTime = 1.6f;
 
-        static readonly int WeaponPoseHash = Animator.StringToHash("WeaponPose");
 
         readonly List<GameObject> candidates = new();
         bool hasWeaponPose;
@@ -189,7 +189,8 @@ namespace Rambler.Control
             maxHealth = health != null ? health.healthPoints.value : 0f;
             if (anim != null)
             {
-                foreach (var p in anim.parameters) if (p.nameHash == WeaponPoseHash) hasWeaponPose = true;
+                anims = Rambler.Anim.CharacterAnimation.For(this);
+                hasWeaponPose = anims != null && anims.Has(Rambler.Anim.AnimFeature.WeaponPose);
             }
         }
 
@@ -227,7 +228,7 @@ namespace Rambler.Control
         void UpdateWeapon()
         {
             var config = fighter.weaponConfig;
-            if (hasWeaponPose) anim.SetFloat(WeaponPoseHash, config == null || config.isMelee ? 0f : config.isPistol ? 1f : 2f);
+            if (hasWeaponPose) anims.SetWeaponPose(config == null || config.isMelee ? 0f : config.isPistol ? 1f : 2f);
 
             var weapon = fighter.activeWeapon;
             if (weapon == null || config == null || config.isMelee || config.projectile == null) return;

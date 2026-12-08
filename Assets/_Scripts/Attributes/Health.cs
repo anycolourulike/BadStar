@@ -61,6 +61,7 @@ namespace Rambler.Attributes // Add Player & Companion Death SFX
         Fighter fighter;
         float damage;        
         Animator anim;
+        Rambler.Anim.CharacterAnimation anims; //All animation goes through this (Mecanim or Animancer)
         int dieRanNum;
 
         //Add death noise for Robot Players
@@ -69,6 +70,7 @@ namespace Rambler.Attributes // Add Player & Companion Death SFX
         {
             healthPoints = new LazyValue<float>(GetInitialHealth);
             anim = GetComponent<Animator>();
+            anims = Rambler.Anim.CharacterAnimation.For(this);
         }
 
         void Start() 
@@ -121,7 +123,7 @@ namespace Rambler.Attributes // Add Player & Companion Death SFX
                     StartCoroutine("HitFX");
                     vitals.TakeDamage(damage);
                     if (isDead == true) return;
-                    anim.SetTrigger("HitAnim");
+                    anims.Hit();
                 }
             }          
 
@@ -202,14 +204,13 @@ namespace Rambler.Attributes // Add Player & Companion Death SFX
                 if (deathX != null) deathX.enabled = true;
             }
 
-            anim.SetBool("HitAnim", false);
+            anims.CancelHit();
             dieRanNum = Random.Range(1, 4);            
             
             StartCoroutine(DeathPush()); //Knocked back a little, over a few frames rather than in one jump
             if(dieRanNum == 1)
             {
-                anim.speed = 2.5f;
-                anim.SetTrigger("Die1");
+                anims.Die(1);
                 if (armFX != null)
                 {
                     armFX.transform.SetParent(null);
@@ -225,8 +226,7 @@ namespace Rambler.Attributes // Add Player & Companion Death SFX
             }
             else if (dieRanNum == 2)
             {
-                anim.speed = 2.5f;
-                anim.SetTrigger("Die2");
+                anims.Die(2);
                 if (headFX != null) headFX.SetActive(true);
                 if(this.CompareTag("Enemy"))
                 {                  
@@ -238,8 +238,7 @@ namespace Rambler.Attributes // Add Player & Companion Death SFX
             }
             else if (dieRanNum == 3)
             {
-                anim.speed = 2.5f;
-                anim.SetTrigger("Die3");
+                anims.Die(3);
                 if (legFX != null) legFX.SetActive(true);
                 if(this.CompareTag("Enemy"))
                 {
@@ -321,7 +320,7 @@ namespace Rambler.Attributes // Add Player & Companion Death SFX
 
         public void DeathSpeedNormal()
         {
-            anim.speed = 1f;
+            anims.SetPlaybackSpeed(1f);
         }
 
         float GetInitialHealth()
@@ -353,7 +352,7 @@ namespace Rambler.Attributes // Add Player & Companion Death SFX
                 droneCon.DroneDeath();
                 return;
             }
-            anim.SetTrigger("HitAnim");
+            anims.Hit();
             if(gameObject.CompareTag("Player")) return;
             if (FOV != null) FOV.radius = 40f;
             AudioManager.PlayHumanSound(AudioManager.HumanSound.Hit1, position: this.transform.position); 

@@ -26,6 +26,7 @@ namespace Rambler.Combat
         [SerializeField] string throwTrigger = "ThrowGrenade";
 
         Animator anim;
+        Rambler.Anim.CharacterAnimation anims; //All animation goes through this (Mecanim or Animancer)
         Fighter fighter;
         Mover mover;
         CoverUser cover;
@@ -48,7 +49,8 @@ namespace Rambler.Combat
             health = GetComponent<Health>();
             if (anim != null)
             {
-                foreach (var p in anim.parameters) if (p.name == throwTrigger) hasTrigger = true;
+                anims = Rambler.Anim.CharacterAnimation.For(this);
+                hasTrigger = anims != null && anims.CanThrow(throwTrigger);
             }
         }
 
@@ -91,7 +93,7 @@ namespace Rambler.Combat
                 mover.FaceFlat(point);
                 mover.RigWeightToZero(); //Free the arms from the weapon IK
             }
-            if (hasTrigger) anim.SetTrigger(throwTrigger);
+            if (hasTrigger) anims.Throw(throwTrigger);
             SetGunVisible(false);
 
             float release = Time.time + releaseDelay;

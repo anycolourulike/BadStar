@@ -76,6 +76,7 @@ namespace Rambler.Combat
         WeaponIK weaponIk;
         FieldOfView FOV;
         Animator anim;
+        Rambler.Anim.CharacterAnimation anims; //All animation goes through this (Mecanim or Animancer)
         Mover mover;
         CoverUser coverUser;
         CoverKneelAim kneelAim;
@@ -111,6 +112,7 @@ namespace Rambler.Combat
             rigController = GetComponent<Fighter>().rigController;
             weaponIk = GetComponent<WeaponIK>();
             anim = GetComponent<Animator>();
+            anims = Rambler.Anim.CharacterAnimation.For(this);
             coverUser = GetComponent<CoverUser>();
             kneelAim = GetComponent<CoverKneelAim>();
             enemyAI = GetComponent<EnemyAI>();
@@ -219,7 +221,7 @@ namespace Rambler.Combat
                 mover.HaltedUntil = stunnedUntil;
                 mover.CancelNav();
             }
-            if (anim != null) anim.SetTrigger("HitAnim");
+            if (anims != null) anims.Hit();
         }
 
         void Update()
@@ -295,7 +297,7 @@ namespace Rambler.Combat
                 {
                     if (weaponConfig.isEMP == true)
                     {
-                        anim.SetTrigger("EMPAttack");
+                        anims.EmpAttack();
                         timeSinceLastAttack = 0f;
                     }
                     else
@@ -371,13 +373,13 @@ namespace Rambler.Combat
             {
                 mover.RigWeaponUnequipped();
                 RigWeightToZero();
-                rigController.Play("equip_" + weapon.weaponTitle);
+                anims.RigEquip(weapon.weaponTitle);
                 StartCoroutine(nameof(AimInit));
             }
             else
             {
                 RigWeightToOne();
-                rigController.Play("equip_" + weapon.weaponTitle);
+                anims.RigEquip(weapon.weaponTitle);
                 mover.RigWeaponEquipped();
                 StartCoroutine(nameof(AimInit));
                 if (this.gameObject.CompareTag("Player"))
@@ -409,7 +411,7 @@ namespace Rambler.Combat
 
         public void PlayEquipedWeaponAnim()
         {
-            rigController.Play("equip_" + weaponConfig.weaponTitle);
+            anims.RigEquip(weaponConfig.weaponTitle);
         }
 
         public void RigWeightToZero()
@@ -522,7 +524,7 @@ namespace Rambler.Combat
         public void ReloadSeq()
         {
             CancelTarget();
-            rigController.SetTrigger("Reload");
+            anims.RigTrigger("Reload");
             activeWeapon.Reload();
         }
 
@@ -534,7 +536,7 @@ namespace Rambler.Combat
 
         public void SlowRollAnim()
         {
-            anim.speed = 1;
+            anims.SetPlaybackSpeed(1f);
         }
 
         Vector3 GetEnemyLocation()
@@ -555,7 +557,8 @@ namespace Rambler.Combat
             if (weaponConfig != null && weaponConfig.isMelee && weaponRef != null) GripBlade(weaponRef.transform);
             //Pack guns (pistol, SMG, shotgun) sit in the hand the way the pack's own guns do, on any skeleton
             else if (weaponRef != null && kneelAim != null && PackAnimSet > 0) kneelAim.FitGun(weaponRef.transform, activeWeapon);
-            ApplyAnimatorFor(animator);
+            //The character's own animations, with a blade's swing in place of the punch
+            if (anims != null) anims.ApplyWeaponAnimations(animatorOverride, weaponConfig != null ? weaponConfig.MeleeSwing : null);
         }
 
         //Fits a blade into the right fist, whatever the rig: handle across the palm, blade out of the thumb side,
@@ -611,82 +614,6 @@ namespace Rambler.Combat
             prop.SetParent(hand, true); //On the hand bone itself, so finger curl does not twist it mid-swing
         }
 
-
-        //The character's own controller, and a copy of it with the punch swapped for the melee weapon's swing
-        RuntimeAnimatorController baseController;
-        AnimatorOverrideController swingController;
-        AnimationClip swingClip;
-        RuntimeAnimatorController swingBuiltFrom;
-
-        //Puts the right controller on the animator: the swing copy while a blade with its own swing is held, else the character's own
-        void ApplyAnimatorFor(Animator animator)
-        {
-            if (animator == null) return;
-            if (animatorOverride != null) baseController = animatorOverride;
-            else if (baseController == null || (animator.runtimeAnimatorController != swingController && animator.runtimeAnimatorController != null))
-                baseController = animator.runtimeAnimatorController;
-            if (baseController == null) return;
-
-            AnimationClip swing = weaponConfig != null ? weaponConfig.MeleeSwing : null;
-            RuntimeAnimatorController wanted = baseController;
-            if (swing != null)
-            {
-                if (swingController == null || swingBuiltFrom != baseController)
-                {
-                    //Unity unwraps an override controller to its base, so the character's own overrides are copied across
-                    var inner = baseController as AnimatorOverrideController;
-                    swingController = new AnimatorOverrideController(inner != null ? inner.runtimeAnimatorController : baseController) { name = baseController.name + " (swing)" };
-                    swingBuiltFrom = baseController;
-                    swingClip = null;
-                }
-                if (swingClip != swing)
-                {
-                    var overrides = new System.Collections.Generic.List<System.Collections.Generic.KeyValuePair<AnimationClip, AnimationClip>>();
-                    var inner = baseController as AnimatorOverrideController;
-                    if (inner != null) inner.GetOverrides(overrides);
-                    else swingController.GetOverrides(overrides);
-                    for (int i = 0; i < overrides.Count; i++)
-                        if (IsPunch(overrides[i].Key)) overrides[i] = new System.Collections.Generic.KeyValuePair<AnimationClip, AnimationClip>(overrides[i].Key, swing);
-                    swingController.ApplyOverrides(overrides);
-                    swingClip = swing;
-                }
-                wanted = swingController;
-            }
-            if (animator.runtimeAnimatorController == wanted) return;
-            SwapKeepingParameters(animator, wanted);
-        }
-
-        //The punch is the clip that lands the blow: the one carrying the MeleeEvent animation event
-        static bool IsPunch(AnimationClip clip)
-        {
-            if (clip == null) return false;
-            foreach (var e in clip.events) if (e.functionName == "MeleeEvent") return true;
-            return false;
-        }
-
-        //Changing controller resets the animator, so its parameters are carried across
-        static void SwapKeepingParameters(Animator animator, RuntimeAnimatorController controller)
-        {
-            bool had = animator.runtimeAnimatorController != null && animator.isActiveAndEnabled;
-            var saved = new System.Collections.Generic.List<(int hash, AnimatorControllerParameterType type, float f, int i, bool b)>();
-            if (had)
-                foreach (var p in animator.parameters)
-                {
-                    if (p.type == AnimatorControllerParameterType.Trigger) continue;
-                    saved.Add((p.nameHash, p.type,
-                        p.type == AnimatorControllerParameterType.Float ? animator.GetFloat(p.nameHash) : 0f,
-                        p.type == AnimatorControllerParameterType.Int ? animator.GetInteger(p.nameHash) : 0,
-                        p.type == AnimatorControllerParameterType.Bool && animator.GetBool(p.nameHash)));
-                }
-            animator.runtimeAnimatorController = controller;
-            if (!had || !animator.isActiveAndEnabled) return;
-            foreach (var p in saved)
-            {
-                if (p.type == AnimatorControllerParameterType.Float) animator.SetFloat(p.hash, p.f);
-                else if (p.type == AnimatorControllerParameterType.Int) animator.SetInteger(p.hash, p.i);
-                else animator.SetBool(p.hash, p.b);
-            }
-        }
 
         bool HasProjectile()
         {
@@ -749,7 +676,7 @@ namespace Rambler.Combat
             if (target == null) { return; }
             targetHealth = target.GetComponent<Health>();
             targetDoor = target.GetComponentInParent<Rambler.Ship.ShipDoorDamage>(); //Doors can be beaten down too
-            anim.SetTrigger("meleeAttack");
+            anims.Melee();
         }
 
         void MeleeEvent()

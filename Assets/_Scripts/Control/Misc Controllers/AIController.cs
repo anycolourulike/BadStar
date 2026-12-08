@@ -238,7 +238,7 @@ namespace Rambler.Control
         public void AtWayPoint()
         {
             string _command = command;
-            animator.SetTrigger(command);
+            Rambler.Anim.CharacterAnimation.For(this)?.Command(command);
         }
 
         public void AttackBehaviour()
@@ -327,7 +327,7 @@ namespace Rambler.Control
 
         public void CrouchAnim()
         {
-            animator.Play("Crouch");
+            Rambler.Anim.CharacterAnimation.For(this)?.PlayState("Crouch");
         }
 
         public void FacePlayer()

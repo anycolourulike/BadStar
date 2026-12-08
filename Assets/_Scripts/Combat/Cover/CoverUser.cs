@@ -68,22 +68,13 @@ namespace Rambler.Combat
         [Tooltip("Give up running to a cover point after this long.")]
         [SerializeField] float giveUpAfter = 6f;
 
-        static readonly int InCoverLow = Animator.StringToHash("InCoverLow");
-        static readonly int StandCoverLeft = Animator.StringToHash("StandCoverLeft");
-        static readonly int StandCoverRight = Animator.StringToHash("StandCoverRight");
-        static readonly int CoverPeekLeft = Animator.StringToHash("CoverPeekLeft");
-        static readonly int CoverPeekRight = Animator.StringToHash("CoverPeekRight");
-        static readonly int CoverPistol = Animator.StringToHash("CoverPistol");
-        static readonly int CoverVariant = Animator.StringToHash("CoverVariant");
-        static readonly int CoverLowFire = Animator.StringToHash("CoverLowFire");
-        static readonly int CoverWeapon = Animator.StringToHash("CoverWeapon");
-        bool hasLowFire, hasCoverWeapon;
+        bool hasLowFire;
 
         [Tooltip("How many versions of each cover pose the animator has (CoverVariant 0, 1, 2...). One is picked at random per cover spot.")]
         [SerializeField] int poseVariants = 3;
 
         NavMeshAgent agent;
-        Animator anim;
+        Rambler.Anim.CharacterAnimation anims; //All animation goes through this (Mecanim or Animancer)
         Fighter fighter;
         Mover mover;
         Health health;
@@ -91,7 +82,6 @@ namespace Rambler.Combat
         CoverPoint heading;
         float nextSearch;
         float headingSince;
-        bool hasLow, hasLeft, hasRight, hasPeekLeft, hasPeekRight, hasPistol, hasVariant;
         int variant; //Which version of the cover pose plays at the current spot
         CoverPoint lastPoint; //Where it last took cover, and when it left: dropping straight back in keeps the same pose
         float lastLeft = -99f;
@@ -120,26 +110,12 @@ namespace Rambler.Combat
         void Awake()
         {
             agent = GetComponent<NavMeshAgent>();
-            anim = GetComponent<Animator>();
             fighter = GetComponent<Fighter>();
             mover = GetComponent<Mover>();
             health = GetComponent<Health>();
             if (CompareTag("Enemy")) seekCover = true;
-            if (anim != null)
-            {
-                foreach (var p in anim.parameters)
-                {
-                    if (p.nameHash == InCoverLow) hasLow = true;
-                    else if (p.nameHash == StandCoverLeft) hasLeft = true;
-                    else if (p.nameHash == StandCoverRight) hasRight = true;
-                    else if (p.nameHash == CoverPeekLeft) hasPeekLeft = true;
-                    else if (p.nameHash == CoverPeekRight) hasPeekRight = true;
-                    else if (p.nameHash == CoverPistol) hasPistol = true;
-                    else if (p.nameHash == CoverVariant) hasVariant = true;
-                    else if (p.nameHash == CoverLowFire) hasLowFire = true;
-                    else if (p.nameHash == CoverWeapon) hasCoverWeapon = true;
-                }
-            }
+            anims = Rambler.Anim.CharacterAnimation.For(this);
+            hasLowFire = anims != null && anims.Has(Rambler.Anim.AnimFeature.CoverLowFire);
         }
 
         void OnDisable() => Leave();
@@ -185,7 +161,7 @@ namespace Rambler.Combat
             heading = null;
             //A fresh pose for each spot, kept until the character leaves it (a brief slip off the same spot keeps it)
             if (point != lastPoint || Time.time - lastLeft > 3f) variant = Random.Range(0, Mathf.Max(1, poseVariants));
-            if (hasVariant) anim.SetFloat(CoverVariant, variant);
+            if (anims != null) anims.SetCoverVariant(variant);
         }
 
         void HoldCover()
@@ -268,7 +244,7 @@ namespace Rambler.Combat
             if (PoseSuspended) { SetParams(false, false, false, false, false); return; }
             //Pistols fire from a kneel behind low cover (Cover Low Fire); other guns still stand up over it
             bool kneelFire = low && shooting && hasLowFire && fighter != null && fighter.weaponConfig != null && fighter.weaponConfig.isPistol;
-            if (hasLowFire) anim.SetBool(CoverLowFire, kneelFire);
+            if (hasLowFire) anims.SetCoverLowFire(kneelFire);
             SetParams(low && !shooting,
                       !low && !shooting && left, !low && !shooting && !left,
                       !low && shooting && !sideStep && left, !low && shooting && !sideStep && !left);
@@ -390,16 +366,12 @@ namespace Rambler.Combat
 
         void SetParams(bool low, bool left, bool right, bool peekLeft, bool peekRight)
         {
-            if (anim == null) return;
-            if (hasLowFire && !(current != null && current.Type == CoverPoint.CoverType.Low && !PoseSuspended)) anim.SetBool(CoverLowFire, false);
-            if (hasLow) anim.SetBool(InCoverLow, low);
-            if (hasLeft) anim.SetBool(StandCoverLeft, left);
-            if (hasRight) anim.SetBool(StandCoverRight, right);
-            if (hasPeekLeft) anim.SetBool(CoverPeekLeft, peekLeft);
-            if (hasPeekRight) anim.SetBool(CoverPeekRight, peekRight);
+            if (anims == null) return;
+            if (hasLowFire && !(current != null && current.Type == CoverPoint.CoverType.Low && !PoseSuspended)) anims.SetCoverLowFire(false);
+            anims.SetCoverPose(low, left, right, peekLeft, peekRight);
             //Stepping out and turning to the target (outside the lean cone) uses our own corner clips, not the pack's wall-facing lean
-            if (hasCoverWeapon) anim.SetFloat(CoverWeapon, fighter != null && !ownCornerClips ? fighter.PackAnimSet : 0);
-            if (hasPistol) anim.SetFloat(CoverPistol, fighter != null && fighter.weaponConfig != null && fighter.weaponConfig.isPistol ? 1f : 0f);   //one-handed guns lean out with the pistol pose
+            anims.SetCoverWeapon(fighter != null && !ownCornerClips ? fighter.PackAnimSet : 0,
+                                 fighter != null && fighter.weaponConfig != null && fighter.weaponConfig.isPistol);   //one-handed guns lean out with the pistol pose
         }
 
         //How far along the wall from the point to stand so the leaning gun just clears the edge (0 when it already does)

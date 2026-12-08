@@ -34,10 +34,10 @@ namespace Rambler.Control
         [SerializeField] Vector3 cigaretteEuler = new Vector3(0f, 0f, 90f);
 
         static readonly List<GuardSocial> all = new List<GuardSocial>();
-        static readonly int SocialHash = Animator.StringToHash("Social");
 
         EnemyAI ai;
         Animator anim;
+        Rambler.Anim.CharacterAnimation anims; //All animation goes through this (Mecanim or Animancer)
         Fighter fighter;
         bool hasParam;
         float calmSince = -1f;
@@ -64,7 +64,8 @@ namespace Rambler.Control
             ai = GetComponent<EnemyAI>();
             anim = GetComponent<Animator>();
             fighter = GetComponent<Fighter>();
-            if (anim != null) foreach (var p in anim.parameters) if (p.nameHash == SocialHash) hasParam = true;
+            anims = Rambler.Anim.CharacterAnimation.For(this);
+            hasParam = anims != null && anims.Has(Rambler.Anim.AnimFeature.Social);
             rigs = GetComponentsInChildren<Rig>(true);
             rigWeights = new float[rigs.Length];
         }
@@ -163,7 +164,7 @@ namespace Rambler.Control
             if (a == Current) return;
             if (a != Activity.None) Holster(); else Draw();
             Current = a;
-            if (hasParam) anim.SetInteger(SocialHash, (int)a);
+            if (hasParam) anims.SetSocial((int)a);
             ShowCigarette(a == Activity.Smoke);
         }
 
