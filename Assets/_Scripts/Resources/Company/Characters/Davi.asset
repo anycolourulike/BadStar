@@ -23,7 +23,15 @@ MonoBehaviour:
   unique: 1
   wagePerMission: 40
   startingExperience: 0
-  startingSkills: []
+  startingSkills:
+  - skill: {fileID: 11400000, guid: 974096d24c7632a418051e53dd1eeba7, type: 2}
+    level: 3
+  - skill: {fileID: 11400000, guid: 3661523c5bf8fbf42ba82b7923dc682f, type: 2}
+    level: 3
+  - skill: {fileID: 11400000, guid: f9835b0bcdbbc2b4f9af56d6869e0812, type: 2}
+    level: 2
+  - skill: {fileID: 11400000, guid: 19ff5e539943e16468ced658918243f7, type: 2}
+    level: 1
   startingWeapons:
   - {fileID: 11400000, guid: cef391c599197794898bc02ed3bd23fa, type: 2}
   traits: 0200000004000000
