@@ -164,6 +164,8 @@ public static class AnimationSetBuilder
         p.locomotionFootIK = State(b, "locomotion")?.iKOnFeet ?? false;
         p.aimFootIK = State(b, "Aim Locomotion")?.iKOnFeet ?? true;
 
+        p.upperBodyMask = null;
+        foreach (var l in c.layers) if (l.name == "Pack Upper") p.upperBodyMask = l.avatarMask;
         p.ownRifleSet = sets["Own Rifle"]; p.ownPistolSet = sets["Own Pistol"];
         p.pistolSet = sets["Pistol"]; p.smgSet = sets["SMG"]; p.shotgunSet = sets["Shotgun"];
 

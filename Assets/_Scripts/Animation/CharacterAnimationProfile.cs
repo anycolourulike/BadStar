@@ -11,6 +11,8 @@ namespace Rambler.Anim
     {
         [Tooltip("The controller this was generated from (for reference).")]
         public RuntimeAnimatorController source;
+        [Tooltip("Bones the upper-body layer (shoot / reload overlays) drives.")]
+        public AvatarMask upperBodyMask;
 
         [Header("Moving")]
         [Tooltip("Idle / walk / sprint without a pack gun, by ground speed.")]
