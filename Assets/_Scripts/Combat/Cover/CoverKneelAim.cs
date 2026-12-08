@@ -29,6 +29,13 @@ namespace Rambler.Combat
         [SerializeField] float spineAimWeight = 1f;
         [Range(0f, 1f)]
         [SerializeField] float supportHandWeight = 1f;
+        [Tooltip("The right arm shares the aiming with the spine (the usual Final IK gun aim). Off: the spine does it all, " +
+                 "which folds the body over when a clip's gun points well away from the target.")]
+        [SerializeField] bool aimWithArm = true;
+        [Tooltip("With aimWithArm: each spine bone's share of the aim (the arm bones take the rest).")]
+        [Range(0f, 1f)] [SerializeField] float spineShare = 0.35f;
+        [Tooltip("How far the aim may turn the body away from the clip's pose (0 free, 1 none). Stops the torso folding.")]
+        [Range(0f, 1f)] [SerializeField] float aimClamp = 0.35f;
         [Tooltip("Hiding states: the gun is held this way only while they play a TacticalMoves pack clip.")]
         [SerializeField] string[] hideStates = { "Cover Low", "Stand Corner Hide L", "Stand Corner Hide R" };
         [Header("TacticalMoves pack clips (set by the setup script)")]
@@ -49,6 +56,7 @@ namespace Rambler.Combat
         Rig mainRig;
         RigBuilder rigBuilder;
         float[] rigWeights; //Each rig layer's weight before kneeling, restored after
+        bool[] rigActive;   //And whether it was switched on
         readonly IKSolverAim aim = new IKSolverAim();
         readonly IKSolverLimb leftArm = new IKSolverLimb();
         bool ready;
@@ -118,8 +126,17 @@ namespace Rambler.Combat
             var lf = anim.GetBoneTransform(HumanBodyBones.LeftLowerArm);
             var lh = anim.GetBoneTransform(HumanBodyBones.LeftHand);
             if (chain.Count == 0 || la == null || lf == null || lh == null) { enabled = false; return; }
+            int spineBones = chain.Count;
+            if (aimWithArm)
+            {
+                var ra = anim.GetBoneTransform(HumanBodyBones.RightUpperArm);
+                var rh = anim.GetBoneTransform(HumanBodyBones.RightHand);
+                if (ra != null && rh != null) { chain.Add(ra); chain.Add(rh); }
+            }
             aim.SetChain(chain.ToArray(), transform);
-            aim.clampWeight = 0.1f;
+            if (chain.Count > spineBones)
+                for (int i = 0; i < aim.bones.Length; i++) aim.bones[i].weight = i < spineBones ? spineShare : 1f;
+            aim.clampWeight = aimWithArm ? aimClamp : 0.1f;
             aim.maxIterations = 4;
             leftArm.SetChain(la, lf, lh, transform);
             leftArm.goal = AvatarIKGoal.LeftHand;
@@ -156,7 +173,23 @@ namespace Rambler.Combat
             return firing || (hiding && packClip);
         }
 
-        void OnDisable() { Hook(null); }
+        void OnDisable()
+        {
+            Hook(null);
+            //Give the weapon rigs back as they were
+            if (rigBuilder != null && rigWeights != null)
+            {
+                var layers = rigBuilder.layers;
+                for (int i = 0; i < layers.Count && i < rigWeights.Length; i++)
+                {
+                    if (layers[i].rig != null) layers[i].rig.weight = rigWeights[i];
+                    layers[i].active = rigActive[i];
+                }
+                rigWeights = null;
+                rigActive = null;
+            }
+            weight = 0f;
+        }
 
         void Hook(ActiveWeapon gun)
         {
@@ -211,7 +244,12 @@ namespace Rambler.Combat
                 if (Active && rigWeights == null)
                 {
                     rigWeights = new float[layers.Count];
-                    for (int i = 0; i < layers.Count; i++) rigWeights[i] = layers[i].rig != null ? layers[i].rig.weight : 0f;
+                    rigActive = new bool[layers.Count];
+                    for (int i = 0; i < layers.Count; i++)
+                    {
+                        rigWeights[i] = layers[i].rig != null ? layers[i].rig.weight : 0f;
+                        rigActive[i] = layers[i].active;
+                    }
                 }
                 if (rigWeights != null)
                 {
@@ -220,8 +258,16 @@ namespace Rambler.Combat
                         var rig = layers[i].rig;
                         if (rig == null) continue;
                         rig.weight = rigWeights[i] * (1f - weight); //Back to the stored weight once the blend is out
+                        //Fully held by this IK: switch the layer off as well. At weight 0 a rig that constrains the hand bones
+                        //themselves (Hayes's: a MultiPosition on the hand socket, finger-tipped hand IK) still drags the arm up.
+                        layers[i].active = rigActive[i] && weight < 0.999f;
                     }
-                    if (!Active) rigWeights = null;
+                    if (!Active)
+                    {
+                        for (int i = 0; i < layers.Count && i < rigActive.Length; i++) layers[i].active = rigActive[i];
+                        rigWeights = null;
+                        rigActive = null;
+                    }
                 }
             }
             if (!Active) return;
@@ -282,8 +328,15 @@ namespace Rambler.Combat
             //Some muzzle markers face backwards: the barrel must point away from the middle of the gun
             if (muzzle != null)
             {
-                var r = gun.GetComponentInChildren<Renderer>();
-                Vector3 centre = r != null ? r.bounds.center : gun.transform.position;
+                //The gun's own meshes only: the first Renderer is often the muzzle flash / beam particles, at the muzzle itself
+                Vector3 centre = gun.transform.position;
+                bool found = false; Bounds b = default;
+                foreach (var r in gun.GetComponentsInChildren<Renderer>())
+                {
+                    if (!(r is MeshRenderer) && !(r is SkinnedMeshRenderer)) continue;
+                    if (!found) { b = r.bounds; found = true; } else b.Encapsulate(r.bounds);
+                }
+                if (found) centre = b.center;
                 if (Vector3.Dot(barrel, muzzle.position - centre) < 0f) barrel = -barrel;
             }
             Vector3 up = Vector3.ProjectOnPlane(gun.transform.up, barrel);

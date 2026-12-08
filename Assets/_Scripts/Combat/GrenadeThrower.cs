@@ -66,6 +66,13 @@ namespace Rambler.Combat
             return true;
         }
 
+        //Tops the count back up and clears the cooldown (test scenes, resupply)
+        public void Restock(int count)
+        {
+            grenades = Mathf.Max(grenades, count);
+            readyAt = 0f;
+        }
+
         public void Cancel()
         {
             if (throwing != null) StopCoroutine(throwing);

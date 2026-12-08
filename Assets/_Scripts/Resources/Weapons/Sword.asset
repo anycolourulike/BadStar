@@ -23,6 +23,7 @@ MonoBehaviour:
   isRifle: 0
   isMelee: 1
   isEMP: 0
+  meleeSwing: {fileID: 7400000, guid: b4af9ab379cfdc849a4132442937153b, type: 2}
   fireInterval: 0.8
   magazineSize: 0
   maxReserve: 0

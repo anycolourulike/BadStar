@@ -20,6 +20,10 @@ namespace Rambler.Combat
         public bool isMelee;
         public bool isEMP;
 
+        [Tooltip("Melee only: the swing played in place of the punch (needs a MeleeEvent animation event at the moment of the hit). Empty = punch.")]
+        [SerializeField] AnimationClip meleeSwing = null;
+        public AnimationClip MeleeSwing => isMelee ? meleeSwing : null;
+
         [Header("Stats (0 = the old default for this weapon type)")]
         [Tooltip("Seconds between shots (or swings). 0 = the character's Fighter timeBetweenAttacks.")]
         [Min(0f)] [SerializeField] float fireInterval = 0f;

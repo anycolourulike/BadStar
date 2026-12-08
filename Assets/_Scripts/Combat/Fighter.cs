@@ -547,9 +547,153 @@ namespace Rambler.Combat
                 weaponRef = Instantiate(weaponConfig.equippedPrefab, handTransform);
                 ActiveWeaponInit();
             }
-            if (animatorOverride != null)
+            if (weaponConfig != null && weaponConfig.isMelee && weaponRef != null) GripBlade(weaponRef.transform);
+            ApplyAnimatorFor(animator);
+        }
+
+        //Fits a blade into the right fist, whatever the rig: handle across the palm, blade out of the thumb side,
+        //edge towards the knuckles. Held props are posed for gun IK, which melee does not use. The hand's axes come
+        //from the avatar's T-pose (palm down, fingers out to the side, thumb forward), so rigs without finger bones work too.
+        void GripBlade(Transform prop)
+        {
+            if (anim == null || !anim.isHuman || anim.avatar == null) return;
+            Transform hand = anim.GetBoneTransform(HumanBodyBones.RightHand);
+            Transform lower = anim.GetBoneTransform(HumanBodyBones.RightLowerArm);
+            if (hand == null || lower == null) return;
+            if (!HandAxesFromTPose(hand, out Vector3 fingersLocal, out Vector3 thumbLocal)) return;
+
+            //The prop's longest mesh is the blade
+            MeshFilter blade = null; float longest = 0f;
+            foreach (var mf in prop.GetComponentsInChildren<MeshFilter>())
             {
-                animator.runtimeAnimatorController = animatorOverride;
+                if (mf.sharedMesh == null) continue;
+                Vector3 size = Vector3.Scale(mf.sharedMesh.bounds.size, mf.transform.lossyScale);
+                float l = Mathf.Max(size.x, Mathf.Max(size.y, size.z));
+                if (l > longest) { longest = l; blade = mf; }
+            }
+            if (blade == null) return;
+            Bounds b = blade.sharedMesh.bounds;
+            Vector3 s = b.size;
+            Vector3 lengthAxis = s.z >= s.x && s.z >= s.y ? Vector3.forward : s.y >= s.x ? Vector3.up : Vector3.right;
+            Vector3 widthAxis = lengthAxis == Vector3.forward ? (s.y >= s.x ? Vector3.up : Vector3.right)
+                              : lengthAxis == Vector3.up ? (s.z >= s.x ? Vector3.forward : Vector3.right)
+                              : (s.y >= s.z ? Vector3.up : Vector3.forward);
+
+            Vector3 fingers = (hand.rotation * fingersLocal).normalized;
+            Vector3 thumbSide = Vector3.ProjectOnPlane(hand.rotation * thumbLocal, fingers).normalized;
+            Vector3 palmSide = Vector3.Cross(fingers, thumbSide).normalized; //Right hand: fingers x thumb = palm
+            float forearm = Vector3.Distance(lower.position, hand.position);
+            Vector3 palm = hand.position + fingers * (0.32f * forearm) + palmSide * (0.07f * forearm);
+
+            Vector3 centre = blade.transform.TransformPoint(b.center);
+            Vector3 along = blade.transform.TransformDirection(lengthAxis).normalized;
+            if (Vector3.Dot(centre - palm, along) < 0f) along = -along; //Grip end to tip
+            Vector3 grip = centre + along * Vector3.Dot(palm - centre, along);
+            Vector3 edge = blade.transform.TransformDirection(widthAxis).normalized;
+
+            //Blade out of the thumb side, tipped a little forward, then rolled so the edge leads with the knuckles
+            Vector3 bladeWant = Vector3.Slerp(thumbSide, fingers, 0.12f).normalized;
+            Quaternion turn = Quaternion.FromToRotation(along, bladeWant);
+            Vector3 edgeNow = Vector3.ProjectOnPlane(turn * edge, bladeWant);
+            Vector3 edgeWant = Vector3.ProjectOnPlane(fingers, bladeWant);
+            if (Vector3.Dot(edgeNow, edgeWant) < 0f) edgeNow = -edgeNow; //A blade cuts both ways
+            turn = Quaternion.FromToRotation(edgeNow, edgeWant) * turn;
+
+            prop.rotation = turn * prop.rotation;
+            prop.position = palm + turn * (prop.position - grip);
+            prop.SetParent(hand, true); //On the hand bone itself, so finger curl does not twist it mid-swing
+        }
+
+        //The right hand's finger and thumb directions in its own space, read from the avatar's T-pose
+        bool HandAxesFromTPose(Transform hand, out Vector3 fingersLocal, out Vector3 thumbLocal)
+        {
+            fingersLocal = thumbLocal = Vector3.zero;
+            var rest = new System.Collections.Generic.Dictionary<string, Quaternion>();
+            foreach (var sb in anim.avatar.humanDescription.skeleton) rest[sb.name] = sb.rotation;
+            if (!rest.ContainsKey(hand.name)) return false;
+            //Hand rotation relative to the character root in the T-pose
+            Quaternion q = Quaternion.identity;
+            for (Transform t = hand; t != null && t != anim.transform; t = t.parent)
+                q = (rest.TryGetValue(t.name, out var r) ? r : t.localRotation) * q;
+            Quaternion inv = Quaternion.Inverse(q);
+            fingersLocal = inv * Vector3.right;   //The right arm reaches out to the character's right
+            thumbLocal = inv * Vector3.forward;   //Palm down, so the thumb points forward
+            return true;
+        }
+
+        //The character's own controller, and a copy of it with the punch swapped for the melee weapon's swing
+        RuntimeAnimatorController baseController;
+        AnimatorOverrideController swingController;
+        AnimationClip swingClip;
+        RuntimeAnimatorController swingBuiltFrom;
+
+        //Puts the right controller on the animator: the swing copy while a blade with its own swing is held, else the character's own
+        void ApplyAnimatorFor(Animator animator)
+        {
+            if (animator == null) return;
+            if (animatorOverride != null) baseController = animatorOverride;
+            else if (baseController == null || (animator.runtimeAnimatorController != swingController && animator.runtimeAnimatorController != null))
+                baseController = animator.runtimeAnimatorController;
+            if (baseController == null) return;
+
+            AnimationClip swing = weaponConfig != null ? weaponConfig.MeleeSwing : null;
+            RuntimeAnimatorController wanted = baseController;
+            if (swing != null)
+            {
+                if (swingController == null || swingBuiltFrom != baseController)
+                {
+                    //Unity unwraps an override controller to its base, so the character's own overrides are copied across
+                    var inner = baseController as AnimatorOverrideController;
+                    swingController = new AnimatorOverrideController(inner != null ? inner.runtimeAnimatorController : baseController) { name = baseController.name + " (swing)" };
+                    swingBuiltFrom = baseController;
+                    swingClip = null;
+                }
+                if (swingClip != swing)
+                {
+                    var overrides = new System.Collections.Generic.List<System.Collections.Generic.KeyValuePair<AnimationClip, AnimationClip>>();
+                    var inner = baseController as AnimatorOverrideController;
+                    if (inner != null) inner.GetOverrides(overrides);
+                    else swingController.GetOverrides(overrides);
+                    for (int i = 0; i < overrides.Count; i++)
+                        if (IsPunch(overrides[i].Key)) overrides[i] = new System.Collections.Generic.KeyValuePair<AnimationClip, AnimationClip>(overrides[i].Key, swing);
+                    swingController.ApplyOverrides(overrides);
+                    swingClip = swing;
+                }
+                wanted = swingController;
+            }
+            if (animator.runtimeAnimatorController == wanted) return;
+            SwapKeepingParameters(animator, wanted);
+        }
+
+        //The punch is the clip that lands the blow: the one carrying the MeleeEvent animation event
+        static bool IsPunch(AnimationClip clip)
+        {
+            if (clip == null) return false;
+            foreach (var e in clip.events) if (e.functionName == "MeleeEvent") return true;
+            return false;
+        }
+
+        //Changing controller resets the animator, so its parameters are carried across
+        static void SwapKeepingParameters(Animator animator, RuntimeAnimatorController controller)
+        {
+            bool had = animator.runtimeAnimatorController != null && animator.isActiveAndEnabled;
+            var saved = new System.Collections.Generic.List<(int hash, AnimatorControllerParameterType type, float f, int i, bool b)>();
+            if (had)
+                foreach (var p in animator.parameters)
+                {
+                    if (p.type == AnimatorControllerParameterType.Trigger) continue;
+                    saved.Add((p.nameHash, p.type,
+                        p.type == AnimatorControllerParameterType.Float ? animator.GetFloat(p.nameHash) : 0f,
+                        p.type == AnimatorControllerParameterType.Int ? animator.GetInteger(p.nameHash) : 0,
+                        p.type == AnimatorControllerParameterType.Bool && animator.GetBool(p.nameHash)));
+                }
+            animator.runtimeAnimatorController = controller;
+            if (!had || !animator.isActiveAndEnabled) return;
+            foreach (var p in saved)
+            {
+                if (p.type == AnimatorControllerParameterType.Float) animator.SetFloat(p.hash, p.f);
+                else if (p.type == AnimatorControllerParameterType.Int) animator.SetInteger(p.hash, p.i);
+                else animator.SetBool(p.hash, p.b);
             }
         }
 
@@ -575,6 +719,8 @@ namespace Rambler.Combat
         void DestroyOldWeapon(Transform handTransform)
         {
             var oldWeapon = FindChildWithTag();
+            //A blade is moved onto the hand bone (GripBlade), off the socket the search looks under
+            if (weaponRef != null && weaponRef != oldWeapon && weaponRef.transform.parent != handTransform) Destroy(weaponRef);
             if (oldWeapon == null) return;
             Destroy(oldWeapon);
         }

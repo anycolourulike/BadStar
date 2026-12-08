@@ -1,0 +1,73 @@
+using UnityEngine;
+
+namespace Rambler.Testing
+{
+    //Animation test scene camera: follows one lane's character at a time.
+    //Left / Right arrows (or A / D): previous / next character. 1-4: view angle. O: overview of every lane.
+    //Space: pause. - / =: slow down / speed up time.
+    public class AnimTestCamera : MonoBehaviour
+    {
+        public AnimTestLane[] lanes;
+        public float distance = 6f;
+        public float height = 2.2f;
+        public float follow = 6f;
+
+        int index;
+        int view; //0 three-quarter front, 1 side, 2 behind, 3 front
+        bool overview;
+        float timeScale = 1f;
+        bool paused;
+
+        static readonly Vector3[] viewDirs =
+        {
+            new Vector3(0.7f, 0f, 0.7f), new Vector3(1f, 0f, 0f), new Vector3(0f, 0f, -1f), new Vector3(0f, 0f, 1f)
+        };
+
+        void Update()
+        {
+            if (lanes == null || lanes.Length == 0) return;
+            if (Input.GetKeyDown(KeyCode.RightArrow) || Input.GetKeyDown(KeyCode.D)) index = (index + 1) % lanes.Length;
+            if (Input.GetKeyDown(KeyCode.LeftArrow) || Input.GetKeyDown(KeyCode.A)) index = (index + lanes.Length - 1) % lanes.Length;
+            for (int i = 0; i < viewDirs.Length; i++) if (Input.GetKeyDown(KeyCode.Alpha1 + i)) view = i;
+            if (Input.GetKeyDown(KeyCode.O)) overview = !overview;
+            if (Input.GetKeyDown(KeyCode.Space)) paused = !paused;
+            if (Input.GetKeyDown(KeyCode.Minus)) timeScale = Mathf.Max(0.1f, timeScale - 0.1f);
+            if (Input.GetKeyDown(KeyCode.Equals)) timeScale = Mathf.Min(2f, timeScale + 0.1f);
+            Time.timeScale = paused ? 0f : timeScale;
+        }
+
+        void LateUpdate()
+        {
+            if (lanes == null || lanes.Length == 0) return;
+            Vector3 pos; Vector3 look;
+            if (overview)
+            {
+                Vector3 a = lanes[0].transform.position, b = lanes[lanes.Length - 1].transform.position;
+                look = (a + b) / 2f + Vector3.forward * 10f;
+                pos = look + new Vector3(0f, Vector3.Distance(a, b) * 0.6f + 15f, -Vector3.Distance(a, b) * 0.35f - 12f);
+            }
+            else
+            {
+                var c = lanes[index].character;
+                if (c == null) return;
+                Vector3 dir = c.transform.rotation * viewDirs[view];
+                look = c.transform.position + Vector3.up * 1.1f;
+                pos = look + dir * distance + Vector3.up * (height - 1.1f);
+            }
+            float k = 1f - Mathf.Exp(-follow * Time.unscaledDeltaTime);
+            transform.position = Vector3.Lerp(transform.position, pos, k);
+            transform.rotation = Quaternion.Slerp(transform.rotation, Quaternion.LookRotation(look - transform.position), k);
+        }
+
+        void OnGUI()
+        {
+            if (lanes == null || lanes.Length == 0) return;
+            var lane = lanes[index];
+            string name = lane.character != null ? lane.character.name : "-";
+            GUI.Box(new Rect(10, 10, 420, 76), "");
+            GUI.Label(new Rect(20, 14, 400, 22), $"{index + 1}/{lanes.Length}  {name}   (loop {lane.Loops + 1})");
+            GUI.Label(new Rect(20, 34, 400, 22), $"Step: {lane.Step}");
+            GUI.Label(new Rect(20, 54, 400, 22), $"←/→ character  1-4 view  O overview  Space pause  -/= speed {timeScale:0.0}x");
+        }
+    }
+}
