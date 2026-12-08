@@ -32,12 +32,30 @@ namespace Rambler.Combat
         public int MagazineSize => magazineSize;
         public int MaxReserve => maxReserve;
 
+        [Header("Damage, range and pellets (0 = the projectile's / held prefab's own value)")]
+        [Tooltip("Damage per bullet (per pellet for shotguns), or per swing for melee. 0 = the projectile prefab's damage (melee 50).")]
+        [Min(0f)] [SerializeField] float damage = 0f;
+        [Tooltip("Metres. How far bullets fly before they fade, and how close the AI gets before it opens fire. 0 = the held prefab's weaponRange.")]
+        [Min(0f)] [SerializeField] float range = 0f;
+        [Tooltip("Bullets per shot. Shotguns fire several pellets for one round of ammo. 0 or 1 = a single bullet.")]
+        [Min(0)] [SerializeField] int pellets = 0;
+        [Tooltip("Degrees. The cone the pellets scatter in around the aim point (on top of the accuracy spread).")]
+        [Min(0f)] [SerializeField] float pelletSpread = 0f;
+        [Tooltip("Seconds a character hit by this weapon is stunned: it stops moving and shooting (EMP). 0 = no stun.")]
+        [Min(0f)] [SerializeField] float stunSeconds = 0f;
+
+        public float Damage => damage;
+        public float Range => range;
+        public int Pellets => Mathf.Max(1, pellets);
+        public float PelletSpread => pelletSpread;
+        public float StunSeconds => stunSeconds;
+
         [Header("Kick and bursts (0 = the default for this weapon type)")]
         [Tooltip("Shots per burst, picked between x and y each burst. 0 = default (pistol 2-3, SMG 4-6, rifle 3-5, shotgun 1).")]
         [SerializeField] Vector2Int burstShots = Vector2Int.zero;
         [Tooltip("Seconds between bursts while the shooter brings the muzzle back on target. 0 = default 0.35-0.8.")]
         [SerializeField] Vector2 burstPause = Vector2.zero;
-        [Tooltip("Spread in degrees with the gun settled. 0 = default for the type.")]
+        [Tooltip("Accuracy: spread in degrees with the gun settled (lower = more accurate). 0 = default for the type.")]
         [Min(0f)] [SerializeField] float baseSpread = 0f;
         [Tooltip("Degrees of muzzle climb and spread added by each shot. 0 = default for the type.")]
         [Min(0f)] [SerializeField] float kickPerShot = 0f;

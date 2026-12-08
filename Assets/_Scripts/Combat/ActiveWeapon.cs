@@ -125,9 +125,10 @@ namespace Rambler.Combat
             return muzzleTransform;
         }
 
+        //The Weapon asset's range when it sets one, otherwise this prefab's own
         public float GetRange()
         {
-            return weaponRange;
+            return config != null && config.Range > 0f ? config.Range : weaponRange;
         }
 
         /// <summary>Each shot fired, and each reload started (body animations listen, e.g. CoverKneelAim).</summary>
@@ -167,25 +168,53 @@ namespace Rambler.Combat
         {
             if(curClip <= 0) return;
             ShootAnim();
-            Projectile firedProjectile = Instantiate(projectile, muzzleTransform.position, muzzleTransform.rotation);
-            if(weaponType == WeaponType.launcher)
-            {
-                firedProjectile.isGrenade = true;
-            }
             if (owner == null)
             {
                 var fighter = GetComponentInParent<Fighter>();
                 if (fighter != null) owner = fighter.gameObject;
             }
-            firedProjectile.Owner = owner;
-            firedProjectile.DamageMultiplier = CombatModifiers.DamageOf(owner); //Barrels, ammo upgrades (1 for enemies)
-            firedProjectile.SetTarget(target);
+            //One round of ammo; shotguns throw several pellets, each scattered inside the pellet cone
+            int pellets = config != null ? config.Pellets : 1;
+            float cone = config != null ? config.PelletSpread : 0f;
+            Vector3 from = muzzleTransform.position;
+            for (int i = 0; i < pellets; i++)
+            {
+                Vector3 aim = pellets > 1 && cone > 0f ? Scatter(from, target, cone) : target;
+                Projectile firedProjectile = Instantiate(projectile, from, muzzleTransform.rotation);
+                if(weaponType == WeaponType.launcher)
+                {
+                    firedProjectile.isGrenade = true;
+                }
+                firedProjectile.Owner = owner;
+                firedProjectile.DamageMultiplier = CombatModifiers.DamageOf(owner); //Barrels, ammo upgrades (1 for enemies)
+                if (config != null)
+                {
+                    if (config.Damage > 0f) firedProjectile.DamageOverride = config.Damage;
+                    if (config.Range > 0f) firedProjectile.MaxRange = config.Range;
+                    firedProjectile.StunSeconds = config.StunSeconds;
+                }
+                firedProjectile.SetTarget(aim);
+                if (firedProjectile.MaxRange > 0f) firedProjectile.ApplyRange();
+            }
             if (MuzzleFlash != null)
             {
                 GameObject muzzle = Instantiate(MuzzleFlash, muzzleTransform.position, muzzleTransform.rotation);
                 muzzle.transform.parent = muzzleTransform.transform;
             }
             curClip--;
+        }
+
+        //A point inside a cone "degrees" wide around the line from "from" to "target", at the same distance
+        static Vector3 Scatter(Vector3 from, Vector3 target, float degrees)
+        {
+            Vector3 dir = target - from;
+            float dist = dir.magnitude;
+            if (dist < 0.01f) return target;
+            dir /= dist;
+            Vector3 side = Vector3.Cross(Vector3.up, dir); if (side.sqrMagnitude < 1e-4f) side = Vector3.right; side.Normalize();
+            Vector3 up = Vector3.Cross(dir, side);
+            Vector2 r = UnityEngine.Random.insideUnitCircle * Mathf.Tan(degrees * 0.5f * Mathf.Deg2Rad);
+            return from + (dir + side * r.x + up * r.y).normalized * dist;
         }
 
         void AmmoDisplay()

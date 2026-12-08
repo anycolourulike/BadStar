@@ -26,9 +26,14 @@ MonoBehaviour:
   fireInterval: 0.22
   magazineSize: 12
   maxReserve: 96
+  damage: 28
+  range: 14
+  pellets: 6
+  pelletSpread: 7
+  stunSeconds: 0
   burstShots: {x: 3, y: 5}
   burstPause: {x: 0, y: 0}
-  baseSpread: 0
+  baseSpread: 2.5
   kickPerShot: 3
   itemID: dc751849-7cf4-47c4-9edf-4ab28764659e
   displayName: Auto Shotgun

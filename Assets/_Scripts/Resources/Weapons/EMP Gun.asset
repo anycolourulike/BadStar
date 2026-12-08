@@ -1,0 +1,43 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 67ac1fc26386361409ab3b23631f0673, type: 3}
+  m_Name: EMP Gun
+  m_EditorClassIdentifier: 
+  animatorOverride: {fileID: 0}
+  activeWeapon: {fileID: 65811528693937898, guid: f6c5a8073ba02c046802f3683815815d, type: 3}
+  equippedPrefab: {fileID: 8965517654595569865, guid: f6c5a8073ba02c046802f3683815815d, type: 3}
+  projectile: {fileID: 4287304663912672958, guid: e9250910483d79a49afa980d92c69d91, type: 3}
+  weaponTitle: SMG
+  isGrenadeLauncher: 0
+  isPistol: 1
+  isMedKit: 0
+  isRifle: 0
+  isMelee: 0
+  isEMP: 0
+  fireInterval: 1.2
+  magazineSize: 4
+  maxReserve: 20
+  damage: 40
+  range: 15
+  pellets: 1
+  pelletSpread: 0
+  stunSeconds: 2.5
+  burstShots: {x: 1, y: 1}
+  burstPause: {x: 0, y: 0}
+  baseSpread: 1
+  kickPerShot: 2
+  itemID: e582813e-8774-4d1f-b249-550beedf4eb2
+  displayName: EMP Gun
+  description: Fires an EMP charge that stuns whoever it hits for a few seconds.
+  icon: {fileID: 21300000, guid: ab9d7ce33e7c1da46b1270fbd582cde4, type: 3}
+  pickup: {fileID: 7979591142669461427, guid: 021937047b8c8e644a6d42cd63ba916a, type: 3}
+  stackable: 1

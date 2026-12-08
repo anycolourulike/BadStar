@@ -204,10 +204,27 @@ namespace Rambler.Combat
         }
         UnityEngine.AI.NavMeshAgent navAgent;
 
+        float stunnedUntil;
+        public bool Stunned => Time.time < stunnedUntil;
+
+        //Hit by an EMP weapon: no moving or attacking for a while (the hit reaction plays)
+        public void Stun(float seconds)
+        {
+            if (seconds <= 0f) return;
+            stunnedUntil = Mathf.Max(stunnedUntil, Time.time + seconds);
+            if (mover != null)
+            {
+                mover.HaltedUntil = stunnedUntil;
+                mover.CancelNav();
+            }
+            if (anim != null) anim.SetTrigger("HitAnim");
+        }
+
         void Update()
         {
             timeSinceLastAttack += Time.deltaTime;
             kick = Mathf.MoveTowards(kick, 0f, kickRecovery * Time.deltaTime);
+            if (Stunned) return;
             //Running to cover faces the way it runs; otherwise, with a target, the body stays on the target (aiming)
             bool dashingToCover = coverUser != null && coverUser.IsMovingToCover && !FireOnTheMove;
             SteerByAgent(enemyPos == null || (weaponConfig != null && weaponConfig.isMelee) || dashingToCover);
@@ -602,8 +619,9 @@ namespace Rambler.Combat
         {
             if (punchImpact != null) Instantiate(punchImpact, handTransform.position, handTransform.rotation); //The effect is optional; the hit must still land
             AudioManager.PlayHumanSound(AudioManager.HumanSound.Hit2, this.transform.position);
-            if (targetHealth != null) targetHealth.TakeDamage(50f);
-            else if (targetDoor != null) targetDoor.TakeDamage(50f);
+            float hit = weaponConfig != null && weaponConfig.isMelee && weaponConfig.Damage > 0f ? weaponConfig.Damage : 50f; //A blade hits harder than a fist
+            if (targetHealth != null) targetHealth.TakeDamage(hit);
+            else if (targetDoor != null) targetDoor.TakeDamage(hit);
         }
 
         void EMPAttack()

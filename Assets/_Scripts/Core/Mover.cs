@@ -362,9 +362,13 @@ namespace Rambler.Movement
             MoveTo(destination, speedFraction);
         }
 
+        //Stunned (EMP): no walking until this time, whoever asks
+        public float HaltedUntil { get; set; }
+
         public void MoveTo(Vector3 destination, float speedFraction)
-        {   
-            navMeshAgent.isStopped = false;      
+        {
+            if (Time.time < HaltedUntil) { CancelNav(); return; }
+            navMeshAgent.isStopped = false;
             navMeshAgent.destination = destination; 
             navMeshAgent.speed = maxSpeed * Mathf.Clamp01(speedFraction);
         }

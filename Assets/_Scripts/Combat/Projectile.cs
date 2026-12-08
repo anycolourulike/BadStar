@@ -53,15 +53,79 @@ namespace Rambler.Combat
       }
       else
       {
-          Invoke(nameof(ObjActiveFalse), maxLifeTime);
+          //With a weapon range the distance flown decides when it fades (the lifetime is only a backstop)
+          Invoke(nameof(ObjActiveFalse), MaxRange > 0f ? Mathf.Max(maxLifeTime, 4f) : maxLifeTime);
       }
+      if (!rangeReady) ApplyRange();
     }
+
+    //Called by the gun straight after setting MaxRange (before the first particle step), else from Start
+    public void ApplyRange()
+    {
+      rangeReady = true;
+      startPos = transform.position;
+      spawnTime = Time.time;
+      if (MaxRange <= 0f) return;
+      //Some bullets are particles flying on their own in world space (SMG, shotgun), not riding this object
+      worldParticles.Clear();
+      foreach (var ps in GetComponentsInChildren<ParticleSystem>())
+        if (ps.main.simulationSpace == ParticleSystemSimulationSpace.World) worldParticles.Add(ps);
+      if (worldParticles.Count > 0) CullParticlesPastRange(MaxRange * MaxRange, false);
+    }
+    bool rangeReady;
 
     void Update()
     {
         if (isGrenade == true) return;
         Rb.AddForce(transform.forward * Time.deltaTime * speed);
+        if (MaxRange <= 0f) return;
+        float max2 = MaxRange * MaxRange;
+        if ((transform.position - startPos).sqrMagnitude > max2) { ObjActiveFalse(); return; }
+        if (worldParticles.Count > 0) CullParticlesPastRange(max2);
     }
+
+    //World-space bullet particles (and their trails) past the weapon's range fade out; the object goes once none are left
+    void CullParticlesPastRange(float max2, bool removeWhenEmpty = true)
+    {
+      int alive = 0;
+      foreach (var ps in worldParticles)
+      {
+        if (ps == null) continue;
+        int n = ps.GetParticles(particleBuffer);
+        bool changed = false;
+        for (int i = 0; i < n; i++)
+        {
+          if (particleBuffer[i].remainingLifetime <= 0f) continue;
+          float dist = (particleBuffer[i].position - startPos).magnitude;
+          if (dist * dist > max2)
+          {
+            particleBuffer[i].remainingLifetime = 0f;
+            changed = true;
+            continue;
+          }
+          alive++;
+          //Fast bullets cover metres per frame: end its life at the range itself, whatever the frame rate
+          float speed = particleBuffer[i].totalVelocity.magnitude;
+          if (speed > 0.01f)
+          {
+            float left = (Mathf.Sqrt(max2) - dist) / speed;
+            if (particleBuffer[i].remainingLifetime > left) { particleBuffer[i].remainingLifetime = left; changed = true; }
+          }
+        }
+        if (changed) ps.SetParticles(particleBuffer, n);
+      }
+      if (removeWhenEmpty && alive == 0 && Time.time - spawnTime > 0.1f) ObjActiveFalse();
+    }
+
+    readonly List<ParticleSystem> worldParticles = new List<ParticleSystem>();
+    static readonly ParticleSystem.Particle[] particleBuffer = new ParticleSystem.Particle[64];
+    float spawnTime;
+    Vector3 startPos;
+    //Set at launch from the Weapon asset (ActiveWeapon): metres before it fades (0 = lifetime only),
+    //damage in place of the prefab's (below 0 = the prefab's), and seconds of stun for whoever it hits
+    public float MaxRange { get; set; }
+    public float DamageOverride { get; set; } = -1f;
+    public float StunSeconds { get; set; }
 
     public void SetTarget(Vector3 target)
     {
@@ -74,7 +138,7 @@ namespace Rambler.Combat
 
     public float GetDamage()
     {
-      return damage * DamageMultiplier;
+      return (DamageOverride >= 0f ? DamageOverride : damage) * DamageMultiplier;
     }
 
     public Vector3 GetAimLocation()

@@ -1,0 +1,43 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 67ac1fc26386361409ab3b23631f0673, type: 3}
+  m_Name: Sword
+  m_EditorClassIdentifier: 
+  animatorOverride: {fileID: 0}
+  activeWeapon: {fileID: 65811528693937898, guid: d7fff6f65554f5a41ba2c9a86d51047e, type: 3}
+  equippedPrefab: {fileID: 8965517654595569865, guid: d7fff6f65554f5a41ba2c9a86d51047e, type: 3}
+  projectile: {fileID: 0}
+  weaponTitle: unarmed
+  isGrenadeLauncher: 0
+  isPistol: 0
+  isMedKit: 0
+  isRifle: 0
+  isMelee: 1
+  isEMP: 0
+  fireInterval: 0.8
+  magazineSize: 0
+  maxReserve: 0
+  damage: 120
+  range: 2
+  pellets: 1
+  pelletSpread: 0
+  stunSeconds: 0
+  burstShots: {x: 1, y: 1}
+  burstPause: {x: 0, y: 0}
+  baseSpread: 0
+  kickPerShot: 0
+  itemID: 86515268-2b1b-4bc2-bc0b-804eb60ca8e0
+  displayName: Sword
+  description: Energy blade. Close range only, heavy hits.
+  icon: {fileID: 21300000, guid: fe1d9f21ea531624e99622a5e152a39a, type: 3}
+  pickup: {fileID: 7979591142669461427, guid: e8db1f07b835cbd45ad13bf5432008b7, type: 3}
+  stackable: 1

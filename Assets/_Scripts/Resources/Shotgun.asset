@@ -26,9 +26,14 @@ MonoBehaviour:
   fireInterval: 0.3
   magazineSize: 2
   maxReserve: 40
+  damage: 40
+  range: 12
+  pellets: 8
+  pelletSpread: 9
+  stunSeconds: 0
   burstShots: {x: 1, y: 2}
   burstPause: {x: 0, y: 0}
-  baseSpread: 0
+  baseSpread: 2
   kickPerShot: 4.5
   itemID: f244564d-2176-4383-abaf-7c8257e6e8ee
   displayName: Double Barrel Shotgun

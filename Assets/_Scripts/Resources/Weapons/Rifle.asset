@@ -1,0 +1,43 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 67ac1fc26386361409ab3b23631f0673, type: 3}
+  m_Name: Rifle
+  m_EditorClassIdentifier: 
+  animatorOverride: {fileID: 0}
+  activeWeapon: {fileID: 65811528693937898, guid: 408bf773cc2bcb3419327e2b7a49385d, type: 3}
+  equippedPrefab: {fileID: 8965517654595569865, guid: 408bf773cc2bcb3419327e2b7a49385d, type: 3}
+  projectile: {fileID: -5846359617922092927, guid: c9ef9d1bc4148bc44874506dc8077b60, type: 3}
+  weaponTitle: rifle
+  isGrenadeLauncher: 0
+  isPistol: 0
+  isMedKit: 0
+  isRifle: 1
+  isMelee: 0
+  isEMP: 0
+  fireInterval: 0.2
+  magazineSize: 25
+  maxReserve: 125
+  damage: 100
+  range: 35
+  pellets: 1
+  pelletSpread: 0
+  stunSeconds: 0
+  burstShots: {x: 3, y: 5}
+  burstPause: {x: 0, y: 0}
+  baseSpread: 0.6
+  kickPerShot: 0
+  itemID: 0d8002de-9cc3-4950-a5b0-3b8f7b2e72ca
+  displayName: Rifle
+  description: Long-range rifle. Accurate and hard hitting.
+  icon: {fileID: 21300000, guid: 51f98efb4424647438e160ef4fc7c13f, type: 3}
+  pickup: {fileID: 7979591142669461427, guid: 33ab8eb538c8d42479f508abdce7eb57, type: 3}
+  stackable: 1

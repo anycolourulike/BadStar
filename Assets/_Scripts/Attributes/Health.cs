@@ -370,6 +370,7 @@ namespace Rambler.Attributes // Add Player & Companion Death SFX
             {
                 damage = proj.GetDamage();
                 TakeDamage(damage);
+                if (proj.StunSeconds > 0f) GetComponent<Rambler.Combat.Fighter>()?.Stun(proj.StunSeconds); //EMP
             }
 
             if (proj.HitEffect() != null)
