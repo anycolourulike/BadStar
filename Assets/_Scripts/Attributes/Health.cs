@@ -372,18 +372,10 @@ namespace Rambler.Attributes // Add Player & Companion Death SFX
                 if (proj.StunSeconds > 0f) GetComponent<Rambler.Combat.Fighter>()?.Stun(proj.StunSeconds); //EMP
             }
 
+            //Impact effect and bullet both go back to the pool when done
             if (proj.HitEffect() != null)
-            {                    
-              var cloneProjectile = Instantiate(proj.HitEffect(), proj.GetAimLocation(), particleProj.transform.rotation);                      
-              
-              Destroy(proj.gameObject);
-               //MF_AutoPool.Despawn(gameObject);     
-            }
-            else
-            {
-              Destroy(proj.gameObject);
-               //MF_AutoPool.Despawn(gameObject);
-            }       
+                Rambler.Core.Pool.Spawn(proj.HitEffect(), proj.GetAimLocation(), particleProj.transform.rotation, null, 0f, 24);
+            Rambler.Core.Pool.Despawn(proj.gameObject);
         }          
 
         IEnumerator HitFX()

@@ -149,7 +149,7 @@ namespace Rambler.Combat
 
         //The gun's barrel (muzzle forward, away from the middle of the gun), its up (out of the top: square to the barrel
         //and to the mesh's thinnest side, with the grip below) and its grip point (RH_Pos), all in gunRoot space
-        static bool GunAxes(ActiveWeapon gun, Transform gunRoot, out Vector3 barrel, out Vector3 up, out Vector3 grip)
+        public static bool GunAxes(ActiveWeapon gun, Transform gunRoot, out Vector3 barrel, out Vector3 up, out Vector3 grip)
         {
             barrel = Vector3.forward; up = Vector3.up; grip = Vector3.zero;
             Transform muzzle = gun.MuzPos();

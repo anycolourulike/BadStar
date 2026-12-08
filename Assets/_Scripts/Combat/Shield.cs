@@ -34,8 +34,8 @@ namespace Rambler.Combat
       
        
        //var pool = proj.GetComponent<GameObject>();
-       Instantiate(proj.HitEffect(), pos, this.transform.rotation);
-       Destroy(particleProj);
+       if (proj.HitEffect() != null) Rambler.Core.Pool.Spawn(proj.HitEffect(), pos, this.transform.rotation, null, 0f, 24);
+       Rambler.Core.Pool.Despawn(proj.gameObject); //Back to the pool
        //pool.SetActive(false);   
       }       
      

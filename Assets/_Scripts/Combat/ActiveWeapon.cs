@@ -180,7 +180,7 @@ namespace Rambler.Combat
             for (int i = 0; i < pellets; i++)
             {
                 Vector3 aim = pellets > 1 && cone > 0f ? Scatter(from, target, cone) : target;
-                Projectile firedProjectile = Instantiate(projectile, from, muzzleTransform.rotation);
+                Projectile firedProjectile = Rambler.Core.Pool.Spawn(projectile, from, muzzleTransform.rotation); //Reused, not created
                 if(weaponType == WeaponType.launcher)
                 {
                     firedProjectile.isGrenade = true;
@@ -196,12 +196,67 @@ namespace Rambler.Combat
                 firedProjectile.SetTarget(aim);
                 if (firedProjectile.MaxRange > 0f) firedProjectile.ApplyRange();
             }
-            if (MuzzleFlash != null)
-            {
-                GameObject muzzle = Instantiate(MuzzleFlash, muzzleTransform.position, muzzleTransform.rotation);
-                muzzle.transform.parent = muzzleTransform.transform;
-            }
+            if (MuzzleFlash != null) //Rides the muzzle, back in the pool once its particles are done
+                Rambler.Core.Pool.Spawn(MuzzleFlash, muzzleTransform.position, muzzleTransform.rotation, muzzleTransform, 0f, 8);
+            EjectCasing();
             curClip--;
+        }
+
+        [Header("Casings")]
+        [Tooltip("Casing thrown out with each shot. Empty: the default for the weapon type (pistol and SMG 9mm, rifle 5.56), none for others.")]
+        [SerializeField] GameObject casing;
+        [Tooltip("Where casings come out, in this gun's own space. Empty: worked out from the gun's shape (on the receiver, behind the muzzle).")]
+        [SerializeField] Transform ejectionPort;
+        [Tooltip("Most casings of one kind lying around at once (the oldest is reused).")]
+        [SerializeField] int maxCasings = 40;
+        static GameObject casing9mm, casing556;
+        static bool casingsLoaded;
+        Vector3 portLocal; Quaternion portRotLocal; bool portKnown;
+
+        GameObject CasingPrefab()
+        {
+            if (casing != null) return casing;
+            if (!casingsLoaded)
+            {
+                casingsLoaded = true;
+                casing9mm = Resources.Load<GameObject>("Casings/Casing 9mm");
+                casing556 = Resources.Load<GameObject>("Casings/Casing 556");
+            }
+            switch (weaponType)
+            {
+                case WeaponType.pistol: case WeaponType.smg: return casing9mm;
+                case WeaponType.rifle: return casing556;
+                default: return null;
+            }
+        }
+
+        //One spent casing out of the right-hand side of the receiver, pooled
+        void EjectCasing()
+        {
+            var prefab = CasingPrefab();
+            if (prefab == null) return;
+            if (!portKnown) FindPort();
+            Vector3 pos; Quaternion rot;
+            if (ejectionPort != null) { pos = ejectionPort.position; rot = ejectionPort.rotation; }
+            else { pos = transform.TransformPoint(portLocal); rot = transform.rotation * portRotLocal; }
+            Rambler.Core.Pool.Spawn(prefab, pos, rot, null, 0f, maxCasings);
+        }
+
+        //The receiver: on the barrel line, about 60% of the way back from the muzzle towards the grip; facing down the barrel, gun's up
+        void FindPort()
+        {
+            portKnown = true;
+            var muzzle = MuzPos();
+            if (CoverKneelAim.GunAxes(this, transform, out Vector3 barrel, out Vector3 up, out Vector3 grip) && muzzle != null)
+            {
+                //In world space: the gun prefabs' roots are not all evenly scaled
+                Vector3 b = (transform.rotation * barrel).normalized, u = (transform.rotation * up).normalized;
+                Vector3 g = transform.TransformPoint(grip);
+                float back = Mathf.Max(0.05f, Vector3.Dot(muzzle.position - g, b)) * 0.6f;
+                portLocal = transform.InverseTransformPoint(muzzle.position - b * back);
+                portRotLocal = Quaternion.Inverse(transform.rotation) * Quaternion.LookRotation(b, u);
+            }
+            else { portLocal = Vector3.zero; portRotLocal = Quaternion.identity; }
         }
 
         //A point inside a cone "degrees" wide around the line from "from" to "target", at the same distance

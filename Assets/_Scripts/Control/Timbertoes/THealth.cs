@@ -258,14 +258,14 @@ namespace Rambler.Attributes // To Do Stop Movement
 
             if (proj.HitEffect() != null)
             {
-                var cloneProjectile = Instantiate(proj.HitEffect(), proj.GetAimLocation(), particleProj.transform.rotation);
+                Rambler.Core.Pool.Spawn(proj.HitEffect(), proj.GetAimLocation(), particleProj.transform.rotation, null, 0f, 24);
 
-                Destroy(proj.gameObject);
+                Rambler.Core.Pool.Despawn(proj.gameObject);
                 //MF_AutoPool.Despawn(gameObject);     
             }
             else
             {
-                Destroy(proj.gameObject);
+                Rambler.Core.Pool.Despawn(proj.gameObject);
                 //MF_AutoPool.Despawn(gameObject);
             }
         }

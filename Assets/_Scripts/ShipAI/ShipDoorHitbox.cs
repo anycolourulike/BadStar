@@ -19,8 +19,8 @@ namespace Rambler.Ship
             var proj = particleProj.GetComponent<Projectile>();
             if (proj == null || owner == null) return;
             owner.TakeDamage(proj.GetDamage());
-            if (proj.HitEffect() != null) Instantiate(proj.HitEffect(), proj.GetAimLocation(), particleProj.transform.rotation);
-            Destroy(proj.gameObject);
+            if (proj.HitEffect() != null) Rambler.Core.Pool.Spawn(proj.HitEffect(), proj.GetAimLocation(), particleProj.transform.rotation, null, 0f, 24);
+            Rambler.Core.Pool.Despawn(proj.gameObject);
         }
     }
 }

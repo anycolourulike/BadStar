@@ -9,7 +9,7 @@ using Random = UnityEngine.Random;
 
 namespace Rambler.Combat
 {
-  public class Projectile : MonoBehaviour
+  public class Projectile : MonoBehaviour, IPoolable
   {    
     [SerializeField] GameObject hitEffect = null;   
     [SerializeField] float maxLifeTime = 0.8f; 
@@ -39,9 +39,27 @@ namespace Rambler.Combat
       return aPlayerSide && bPlayerSide;
     }
 
-    void Start()
+    void Awake() => Rb = GetComponent<Rigidbody>();
+
+    //Pooled: set up again each time it comes out (the gun fills in owner, damage, range and target straight after)
+    public void OnSpawned()
     {
-      Rb = GetComponent<Rigidbody>();
+      CancelInvoke();
+      begun = false; rangeReady = false; isGrenade = false;
+      Owner = null; MaxRange = 0f; DamageOverride = -1f; StunSeconds = 0f; DamageMultiplier = 1f;
+      worldParticles.Clear();
+    }
+
+    public void OnDespawned() => CancelInvoke();
+
+    bool begun;
+    void Start() { if (!begun) Begin(); }
+
+    //What Start used to do, once per flight (pooled copies fly many times)
+    void Begin()
+    {
+      begun = true;
+      if (Rb == null) Rb = GetComponent<Rigidbody>();
       transform.parent = null;
 
       if (isGrenade == true)
@@ -76,6 +94,7 @@ namespace Rambler.Combat
 
     void Update()
     {
+        if (!begun) Begin();
         if (isGrenade == true) return;
         Rb.AddForce(transform.forward * Time.deltaTime * speed);
         if (MaxRange <= 0f) return;
@@ -153,8 +172,7 @@ namespace Rambler.Combat
 
     void ObjActiveFalse() 
     {      
-      //MF_AutoPool.Despawn(gameObject);
-      Destroy(gameObject);
+      Rambler.Core.Pool.Despawn(gameObject); //Back to the pool (destroyed if it did not come from one)
     }
   }
 }
