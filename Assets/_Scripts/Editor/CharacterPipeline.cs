@@ -13,11 +13,14 @@ namespace Rambler.EditorTools
     //                   old skeleton and poses everything ~80x too big); explicit Mixamo bone mapping when Unity's auto-mapping
     //                   fails (e.g. hands with no ring/little fingers); materials converted to URP Lit with their textures.
     //  FitWeaponRig     Moves the copied RigLayers by the difference in chest height, so a shorter body doesn't hold the gun at its head.
-    //  PackHandMapping  Works out where the TacticalMoves pack's guns sit in THIS skeleton's right hand (CoverKneelAim needs it).
+    //  PackHandMapping  Works out where the TacticalMoves pack's guns, and a rifle in the Pro Rifle Pack's hold, sit in THIS
+    //                   skeleton's right hand (CoverKneelAim needs it).
     //  Validate         Avatar, height, hand socket, IK links, skinned mesh bones, materials.
     public static class CharacterPipeline
     {
         const string PackRoot = "Assets/Wolff's Studio/TacticalMoves/";
+        const string RifleAimClip = "Assets/_Animations/Pro Rifle Pack/idle aiming.fbx";
+        const string RifleModel = "Assets/_Animations/Pro Rifle Pack/Grunt.fbx";
 
         // ---------- Prepare the model ----------
 
@@ -227,6 +230,80 @@ namespace Rambler.EditorTools
                 for (int i = 0; i < bones.Length; i++) { bones[i].localPosition = saved[i].Item1; bones[i].localRotation = saved[i].Item2; bones[i].localScale = saved[i].Item3; }
                 character.transform.SetPositionAndRotation(rootPos, rootRot);
             }
+            RifleHandMapping(character, r);
+        }
+
+        // ---------- Rifle-in-hand mapping (Pro Rifle Pack) ----------
+
+        //The rifle pack is Mixamo with no prop: the rifle lies along the line from the right hand to the left (fore-grip) hand
+        //in its aiming idle, top up. Copies that human pose onto the character and expresses the line in its hand-bone space.
+        public static void RifleHandMapping(GameObject character, StringBuilder r)
+        {
+            var aim = character.GetComponent<CoverKneelAim>();
+            var an = character.GetComponent<Animator>();
+            if (aim == null) return;
+            if (an == null || an.avatar == null || !an.avatar.isHuman) { r.AppendLine("Rifle mapping: skipped (no Humanoid avatar)."); return; }
+            var bones = character.GetComponentsInChildren<Transform>(true);
+            var saved = new (Vector3, Quaternion, Vector3)[bones.Length];
+            for (int i = 0; i < bones.Length; i++) saved[i] = (bones[i].localPosition, bones[i].localRotation, bones[i].localScale);
+            Vector3 rootPos = character.transform.position; Quaternion rootRot = character.transform.rotation;
+            try
+            {
+                character.transform.SetPositionAndRotation(new Vector3(610, 0, 600), Quaternion.identity);
+                if (!RifleAxesInHand(character, an, out Vector3 barrel, out Vector3 up)) { r.AppendLine("Rifle mapping: Pro Rifle Pack aim clip or model missing."); return; }
+                var so = new SerializedObject(aim);
+                so.FindProperty("packRifleBarrelInHand").vector3Value = barrel;
+                so.FindProperty("packRifleUpInHand").vector3Value = up;
+                so.ApplyModifiedPropertiesWithoutUndo();
+                r.AppendLine("Rifle mapping: barrel in hand " + barrel.ToString("F2") + ".");
+            }
+            finally
+            {
+                for (int i = 0; i < bones.Length; i++) { bones[i].localPosition = saved[i].Item1; bones[i].localRotation = saved[i].Item2; bones[i].localScale = saved[i].Item3; }
+                character.transform.SetPositionAndRotation(rootPos, rootRot);
+            }
+        }
+
+        static bool RifleAxesInHand(GameObject character, Animator an, out Vector3 barrel, out Vector3 up)
+        {
+            barrel = Vector3.forward; up = Vector3.up;
+            AnimationClip clip = null; Avatar packAvatar = null;
+            foreach (var o in AssetDatabase.LoadAllAssetsAtPath(RifleAimClip)) if (o is AnimationClip c && !c.name.StartsWith("__")) clip = c;
+            foreach (var o in AssetDatabase.LoadAllAssetsAtPath(RifleModel)) if (o is Avatar a) packAvatar = a;
+            var model = AssetDatabase.LoadAssetAtPath<GameObject>(RifleModel);
+            if (clip == null || packAvatar == null || model == null) return false;
+            var sam = (GameObject)Object.Instantiate(model, new Vector3(600, 0, 600), Quaternion.identity);
+            try
+            {
+                var san = sam.GetComponent<Animator>(); if (san == null) san = sam.AddComponent<Animator>(); san.avatar = packAvatar;
+                AnimationMode.StartAnimationMode();
+                AnimationMode.BeginSampling(); AnimationMode.SampleAnimationClip(sam, clip, clip.length * 0.5f); AnimationMode.EndSampling();
+                var hs = new HumanPoseHandler(packAvatar, sam.transform); var pose = new HumanPose(); hs.GetHumanPose(ref pose); hs.Dispose();
+                AnimationMode.StopAnimationMode();
+                var hc = new HumanPoseHandler(an.avatar, character.transform); hc.SetHumanPose(ref pose); hc.Dispose();
+                var rh = an.GetBoneTransform(HumanBodyBones.RightHand);
+                var lh = an.GetBoneTransform(HumanBodyBones.LeftHand);
+                if (rh == null || lh == null) return false;
+                //Palm centres where the skeleton has finger bones (the grips are in the palms, not the wrists)
+                Vector3 rp = Palm(an, rh, HumanBodyBones.RightMiddleProximal), lp = Palm(an, lh, HumanBodyBones.LeftMiddleProximal);
+                Vector3 b = (lp - rp).normalized;
+                Vector3 u = Vector3.ProjectOnPlane(Vector3.up, b).normalized;
+                if (b.sqrMagnitude < 0.5f || u.sqrMagnitude < 0.5f) return false;
+                var inv = Quaternion.Inverse(rh.rotation);
+                barrel = (inv * b).normalized; up = (inv * u).normalized;
+                return true;
+            }
+            finally
+            {
+                if (AnimationMode.InAnimationMode()) AnimationMode.StopAnimationMode();
+                Object.DestroyImmediate(sam);
+            }
+        }
+
+        static Vector3 Palm(Animator an, Transform hand, HumanBodyBones knuckle)
+        {
+            var k = an.GetBoneTransform(knuckle);
+            return k != null ? (hand.position + k.position) * 0.5f : hand.position;
         }
 
         //Poses the pack's own skeleton in its standing aim clip with its prop gun on the right hand (identity offset, as in the pack),

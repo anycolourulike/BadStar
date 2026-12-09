@@ -195,10 +195,11 @@ namespace Rambler.Combat
             bool low = current.Type == CoverPoint.CoverType.Low;
             bool left = current.Side == CoverPoint.CoverSide.Left;
             Vector3 spot = current.transform.position;
-            bool leanClips = fighter != null && fighter.PackAnimSet > 0;
-            bool wallFacing = !low && leanClips;
-            bool sideStep = !low && stepOutToShoot; //Steps clear of the wall to fire, on the ordinary aim
-            LeanAiming = wallFacing && shooting && !sideStep && InLeanCone(current, fighter.EnemyPos.position);
+            int set = fighter != null ? fighter.PackAnimSet : 0;
+            bool leanClips = set > 0 && set < 4;           //TacticalMoves pistol / SMG / shotgun lean round the edge
+            bool wallFacing = !low && set > 0;             //...and the rifle set hides facing the wall too
+            bool sideStep = !low && (stepOutToShoot || set == 4); //Steps clear of the wall to fire, on the ordinary aim (rifles have no lean clips)
+            LeanAiming = wallFacing && leanClips && shooting && !sideStep && InLeanCone(current, fighter.EnemyPos.position);
             ownCornerClips = !low && shooting && !LeanAiming && !sideStep;
             if (!low)
             {
@@ -251,8 +252,8 @@ namespace Rambler.Combat
 
             //Pop up over low cover / lean out round high cover to shoot
             if (PoseSuspended) { SetParams(false, false, false, false, false); return; }
-            //Pistols fire from a kneel behind low cover (Cover Low Fire); other guns still stand up over it
-            bool kneelFire = low && shooting && hasLowFire && fighter != null && fighter.weaponConfig != null && fighter.weaponConfig.isPistol;
+            //Pistols and rifles fire from a kneel behind low cover (Cover Low Fire); other guns still stand up over it
+            bool kneelFire = low && shooting && hasLowFire && fighter != null && fighter.weaponConfig != null && (fighter.weaponConfig.isPistol || set == 4);
             //...unless the wall is too tall to shoot over from the kneel: once the kneeling muzzle has had its line of fire
             //blocked for a moment, stand up over this cover instead (until the character leaves it)
             if (current != kneelCheckedCover) { kneelCheckedCover = current; kneelBlockedHere = false; kneelBlockedFor = 0f; }
@@ -397,7 +398,7 @@ namespace Rambler.Combat
         float LeanOffset(CoverPoint point, int set)
         {
             float edge = point.OpenEdge;
-            if (edge <= 0f) return 0f; //No edge found (or no wall): lean from the point itself
+            if (edge <= 0f || set == 4) return 0f; //No edge found (or no wall), or the rifle (it steps out instead): from the point itself
             float reach = set == 3 ? leanReachShotgun : set == 2 ? leanReach.y : leanReach.x;
             return Mathf.Clamp(edge + leanClearance - reach, 0f, stepOut);
         }

@@ -94,6 +94,7 @@ namespace Rambler.Anim
                 case AnimFeature.Social: return profile.socialTalk.IsSet || profile.socialListen.IsSet || profile.socialSmoke.IsSet;
                 case AnimFeature.WeaponPose: return profile.ownPistol.IsSet || profile.ownRifle.IsSet;
                 case AnimFeature.PackOverlay: return true;
+                case AnimFeature.RifleSet: return profile.rifleSet != null && profile.rifleSet.aimMove.IsSet;
                 default: return true; //Speed matching, walk sets, aiming, every cover pose, kneeling fire, lean shots
             }
         }
@@ -122,6 +123,7 @@ namespace Rambler.Anim
         public override void EmpAttack() => wantEmp = true;
         public override void Melee() => wantMelee = true;
         public override bool CanThrow(string trigger) => profile != null && profile.throwGrenade.IsSet;
+
         public override bool Throw(string trigger) { if (!CanThrow(trigger)) return false; wantThrow = true; return true; }
         public override void SetSocial(int activity) => social = activity;
         public override void SetWeaponPose(float pose) => weaponPose = pose;
@@ -212,10 +214,11 @@ namespace Rambler.Anim
         public override bool InState(int[] stateHashes) => System.Array.IndexOf(stateHashes, BodyHash()) >= 0;
         public override int CornerShot() => body == Body.ShootRight ? 1 : body == Body.ShootLeft ? 2 : 0;
 
+        //A clip made for holding the gun: TacticalMoves ("Anim_", incl. the RifleLegs merges) or the Pro Rifle Pack ("Rifle ")
         public override bool PlayingPackClip()
         {
             var clip = HeaviestClip(bodyState);
-            return clip != null && clip.name.StartsWith("Anim_");
+            return clip != null && (clip.name.StartsWith("Anim_") || clip.name.StartsWith("Rifle "));
         }
 
         static AnimationClip HeaviestClip(AnimancerState s)
@@ -262,6 +265,7 @@ namespace Rambler.Anim
             if (Take(ref wantDrone, p.launchDrone)) return;
             if (Take(ref wantThrow, p.throwGrenade)) return;
             if (wantKneel) { wantKneel = false; if (p.kneelDown.IsSet) { Play(Body.Action, p.kneelDown); afterAction = p.kneelIdle; return; } }
+            if (wantHit && p.hitAlt != null && p.hitAlt.IsSet && Random.value < 0.5f) { if (Take(ref wantHit, p.hitAlt)) return; }
             if (Take(ref wantHit, p.hit)) return;
 
             //Held poses: entered from anywhere while their flag is set (not re-entered while already in them)

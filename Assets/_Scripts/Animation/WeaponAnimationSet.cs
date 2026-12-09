@@ -9,7 +9,7 @@ namespace Rambler.Anim
     [CreateAssetMenu(fileName = "Weapon Animation Set", menuName = "Rambler/Animation/Weapon Animation Set")]
     public class WeaponAnimationSet : ScriptableObject
     {
-        [Tooltip("Weapon.CoverAnimSet this set is for: 0 own clips, 1 pistol, 2 SMG, 3 shotgun.")]
+        [Tooltip("Fighter.PackAnimSet this set is for: 0 own clips, 1 pistol, 2 SMG, 3 shotgun, 4 rifle (Pro Rifle Pack).")]
         public int packSet;
         [Tooltip("Own sets only: the one-handed (pistol) variants of the cover clips.")]
         public bool oneHanded;
@@ -48,5 +48,7 @@ namespace Rambler.Anim
         public AnimClip HighCoverHide(bool openLeft, int variant) => Pick(openLeft ? highCoverHideLeft : highCoverHideRight, variant);
         public AnimClip HighCoverShoot(bool left) => left ? highCoverShootLeft : highCoverShootRight;
         public AnimClip Shoot(int pose) => pose == 1 ? shootLeanRight : pose == 2 ? shootLeanLeft : shoot;
+        /// <summary>Has lean-out shots round tall cover (the rifle set steps out instead).</summary>
+        public bool HasLeanShots => highCoverShootLeft.IsSet || highCoverShootRight.IsSet;
     }
 }

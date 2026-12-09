@@ -15,11 +15,11 @@ namespace Rambler.Combat
         [SerializeField] float maxRange = 16f;
         [Tooltip("Seconds between throws.")]
         [SerializeField] float cooldown = 6f;
-        [Tooltip("Seconds into the throw animation that the grenade leaves the hand (Throw_granade_RightHand: the arm is fastest at 0.37 s).")]
-        [SerializeField] float releaseDelay = 0.38f;
+        [Tooltip("Seconds into the throw animation that the grenade leaves the hand (Player Controller's \"Grenade Throw Quick\": the hand is fastest at 1.2 s).")]
+        [SerializeField] float releaseDelay = 1.2f;
         [Tooltip("Seconds after letting go before the character is ready again (and the weapon rig takes the arms back): " +
                  "until the throw clip has finished, or the arm pops back onto the gun mid-swing.")]
-        [SerializeField] float recovery = 0.75f;
+        [SerializeField] float recovery = 0.85f;
         [Tooltip("Hide the gun during the throw: the throw is right-handed, and the gun would otherwise stay in the throwing hand.")]
         [SerializeField] bool hideGunWhileThrowing = true;
         Renderer[] hiddenGun;

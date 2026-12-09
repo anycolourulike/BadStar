@@ -7,7 +7,9 @@ namespace Rambler.Anim
     {
         LocoSpeed, LocoSet, Aiming, AimSet, AimPlayback,
         CoverLow, CoverLeft, CoverRight, CoverPeekLeft, CoverPeekRight, CoverPistol, CoverVariant, CoverLowFire, CoverWeapon,
-        Social, WeaponPose, PackOverlay, PackShootPose
+        Social, WeaponPose, PackOverlay, PackShootPose,
+        /// <summary>Rifles have their own weapon set (Pro Rifle Pack), held in the hand by Final IK (Fighter.PackAnimSet 4).</summary>
+        RifleSet
     }
 
     //The one way gameplay code animates a character body. Gameplay scripts (Mover, Fighter, CoverUser, CoverKneelAim,

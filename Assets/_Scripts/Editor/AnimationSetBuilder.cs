@@ -8,22 +8,24 @@ using Rambler.Anim;
 //Builds the animation-set assets for the Animancer migration from the existing Animator Controllers, so nothing is
 //copied by hand and the Animancer version starts out playing exactly what the controllers played:
 //  Weapon sets (shared): Pistol, SMG, Shotgun (TacticalMoves pack) and Own Rifle / Own Pistol (original cover clips),
-//  read from Player Controller (the guard controller holds the same pack clips; checked and reported).
-//  Character profiles: Squad (Player Controller), Hayes, Pervis (their override controllers), Guard (Guard Controller over
-//  MeatBot Law): own walks, unarmed aim, one-offs, deaths, socials and the crossfade times, override clips applied.
+//  read from Player Controller; Rifle straight from the Pro Rifle Pack clips (no controller has them).
+//  Character profiles: Squad, Hayes, Pervis, Guard, all from Player Controller (every character shares it since 9 Dec 2026;
+//  the profiles are kept separate so a character can get its own clips later): own walks, unarmed aim, one-offs, deaths,
+//  socials and the crossfade times.
 //Re-running updates the assets in place (references to them survive).
 public static class AnimationSetBuilder
 {
     const string Root = "Assets/_Animations/Sets";
     const string SquadController = "Assets/_Prefabs/Weapons/Contollers/Player Controller.controller";
-    const string GuardController = "Assets/_Prefabs/Weapons/Contollers/MeatBot Law.controller";
+
+    const string RiflePack = "Assets/_Animations/Pro Rifle Pack";
 
     static readonly (string name, string controller, string overrideController)[] Profiles =
     {
         ("Squad", SquadController, null),
-        ("Hayes", SquadController, "Assets/_Prefabs/Characters/Humans/Hayes/Hayes Controller.overrideController"),
-        ("Pervis", SquadController, "Assets/_Prefabs/Characters/Humans/Pervis/Pervis Controller.overrideController"),
-        ("Guard", GuardController, "Assets/_Prefabs/Characters/Humans/Security/Guard Controller.overrideController"),
+        ("Hayes", SquadController, null),
+        ("Pervis", SquadController, null),
+        ("Guard", SquadController, null),
     };
 
     [MenuItem("Tools/Animation/Build Animation Sets")]
@@ -39,8 +41,7 @@ public static class AnimationSetBuilder
         var r = new StringBuilder();
         Folder(Root); Folder(Root + "/Weapons"); Folder(Root + "/Profiles");
         var squad = AssetDatabase.LoadAssetAtPath<AnimatorController>(SquadController);
-        var guard = AssetDatabase.LoadAssetAtPath<AnimatorController>(GuardController);
-        if (squad == null || guard == null) return "Controllers not found.";
+        if (squad == null) return "Player Controller not found.";
 
         //Weapon sets from the squad controller (no overrides: the override controllers only swap unarmed clips)
         var sets = new Dictionary<string, WeaponAnimationSet>();
@@ -50,16 +51,9 @@ public static class AnimationSetBuilder
         sets["Shotgun"] = BuildPackSet(Asset<WeaponAnimationSet>("Weapons/Shotgun"), squad, 3, none);
         sets["Own Rifle"] = BuildOwnSet(Asset<WeaponAnimationSet>("Weapons/Own Rifle"), squad, false, none);
         sets["Own Pistol"] = BuildOwnSet(Asset<WeaponAnimationSet>("Weapons/Own Pistol"), squad, true, none);
+        sets["Rifle"] = BuildRifleSet(Asset<WeaponAnimationSet>("Weapons/Rifle"), r);
         foreach (var kv in sets) { EditorUtility.SetDirty(kv.Value); r.AppendLine("Weapon set " + kv.Key + ": " + Describe(kv.Value)); }
 
-        //The guard controller must hold the same weapon clips, or the shared sets would change what guards play
-        foreach (var (key, set) in new[] { ("Pistol", 1), ("SMG", 2), ("Shotgun", 3) })
-        {
-            var check = BuildPackSet(ScriptableObject.CreateInstance<WeaponAnimationSet>(), guard, set, none);
-            string diff = Compare(sets[key], check);
-            r.AppendLine(diff.Length == 0 ? "  Guard controller " + key + ": same clips" : "  Guard controller " + key + " DIFFERS: " + diff);
-            Object.DestroyImmediate(check);
-        }
 
         foreach (var (name, controllerPath, overridePath) in Profiles)
         {
@@ -90,6 +84,47 @@ public static class AnimationSetBuilder
     }
 
     // ---------- weapon sets ----------
+
+    //Rifles: the Pro Rifle Pack (Mixamo) holds a rifle in both hands throughout. CoverKneelAim fits the rifle along the line
+    //between the hands of its aiming idle and puts the left hand on the fore-grip, so no weapon rig is needed.
+    //Tall cover: hide facing the wall in the idle, step out past the edge and fire on the aim (no lean clips).
+    static WeaponAnimationSet BuildRifleSet(WeaponAnimationSet s, StringBuilder r)
+    {
+        var clips = new Dictionary<string, AnimationClip>();
+        foreach (var g in AssetDatabase.FindAssets("t:AnimationClip", new[] { RiflePack }))
+            foreach (var o in AssetDatabase.LoadAllAssetsAtPath(AssetDatabase.GUIDToAssetPath(g)))
+                if (o is AnimationClip c && !c.name.StartsWith("__")) clips[c.name] = c;
+        AnimClip C(string n)
+        {
+            if (clips.TryGetValue("Rifle " + n, out var c)) return AnimClip.Of(c);
+            r.AppendLine("  Rifle pack clip missing: " + n);
+            return default;
+        }
+        s.packSet = 4; s.oneHanded = false;
+        var idle = C("idle"); var aimIdle = C("idle aiming");
+        //Walk / run thresholds and directions from the clips' own root motion
+        var loco = new[] { idle, C("walk forward"), C("run forward") };
+        s.locomotion = new LinearMix { clips = loco, thresholds = new[] { 0f, Forward(loco[1]), Forward(loco[2]) } };
+        var dirs = new List<AnimClip> { aimIdle }; var pos = new List<Vector2> { Vector2.zero };
+        foreach (var gait in new[] { "walk", "run" })
+            foreach (var d in new[] { "forward", "forward right", "right", "backward right", "backward", "backward left", "left", "forward left" })
+            {
+                var c = C(gait + " " + d);
+                if (!c.IsSet) continue;
+                dirs.Add(c); pos.Add(RifleLegsBuilder.Speed(c.clip));
+            }
+        s.aimMove = new DirectionalMix { clips = dirs.ToArray(), positions = pos.ToArray() };
+        var crouch = C("idle crouching"); var crouchAim = C("idle crouching aiming");
+        s.lowCoverHide = new[] { crouch, crouch, crouch };
+        s.lowCoverFire = new[] { crouchAim, crouchAim, crouchAim };
+        s.highCoverHideLeft = new[] { idle, idle, idle };
+        s.highCoverHideRight = new[] { idle, idle, idle };
+        s.highCoverShootLeft = s.highCoverShootRight = default;
+        s.shoot = s.shootLeanLeft = s.shootLeanRight = s.reload = default;
+        return s;
+    }
+
+    static float Forward(AnimClip c) => c.IsSet ? RifleLegsBuilder.Speed(c.clip).y : 0f;
 
     static WeaponAnimationSet BuildPackSet(WeaponAnimationSet s, AnimatorController c, int set, Dictionary<AnimationClip, AnimationClip> map)
     {
@@ -167,7 +202,7 @@ public static class AnimationSetBuilder
         p.upperBodyMask = null;
         foreach (var l in c.layers) if (l.name == "Pack Upper") p.upperBodyMask = l.avatarMask;
         p.ownRifleSet = sets["Own Rifle"]; p.ownPistolSet = sets["Own Pistol"];
-        p.pistolSet = sets["Pistol"]; p.smgSet = sets["SMG"]; p.shotgunSet = sets["Shotgun"];
+        p.pistolSet = sets["Pistol"]; p.smgSet = sets["SMG"]; p.shotgunSet = sets["Shotgun"]; p.rifleSet = sets["Rifle"];
 
         p.aimFadeIn = TransitionTime(State(b, "locomotion"), "Aim Locomotion", 0.2f);
         p.aimFadeOut = TransitionTime(State(b, "Aim Locomotion"), "locomotion", 0.2f);
@@ -185,6 +220,7 @@ public static class AnimationSetBuilder
 
         p.melee = Action(b, map, "Attack", fadeInFrom: "locomotion");
         p.hit = Action(b, map, "Melee_Hit_Fullbody_A", "Melee_Hit_Fullbody_C");
+        p.hitAlt = State(b, "Melee_Hit_Fullbody_A") != null ? Action(b, map, "Melee_Hit_Fullbody_C") : new ActionClip();
         p.deaths = new[] { Action(b, map, "Death 1"), Action(b, map, "Death 2"), Action(b, map, "Death 3") };
         p.use = Action(b, map, "Use");
         p.shield = Action(b, map, "Shield");

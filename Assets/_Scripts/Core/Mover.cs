@@ -74,13 +74,18 @@ namespace Rambler.Movement
         static readonly Vector2 PackPistolWalkTop = new Vector2(1.98f, 4.94f);
         static readonly Vector2 PackSmgWalkTop = new Vector2(1.98f, 4.94f);
         static readonly Vector2 PackShotgunWalkTop = new Vector2(1.98f, 4.94f);
+        //Set 4: the Pro Rifle Pack itself (walk forward / run forward)
+        static readonly Vector2 RifleWalkTop = new Vector2(1.98f, 4.94f);
         bool hasLocoSet;
 
         int PackSet()
         {
-            if (!packLocomotion || !hasLocoSet) return 0;
+            if (!hasLocoSet) return 0;
             if (weaponOwner == null) weaponOwner = GetComponent<Rambler.Combat.Fighter>();
-            return weaponOwner != null ? weaponOwner.PackAnimSet : 0;
+            int set = weaponOwner != null ? weaponOwner.PackAnimSet : 0;
+            //The rifle set always walks with its own clips: its arms hold the rifle (there is no weapon rig to do it on another walk)
+            if (set == 4) return set;
+            return packLocomotion ? set : 0;
         }
 
         Vector2 LocomotionSpeeds()
@@ -89,6 +94,7 @@ namespace Rambler.Movement
             if (pack == 1) return PackPistolWalkTop;
             if (pack == 2) return PackSmgWalkTop;
             if (pack == 3) return PackShotgunWalkTop;
+            if (pack == 4) return RifleWalkTop;
             if (!speedsByWeapon) return new Vector2(animWalkSpeed, animTopSpeed);
             if (weaponOwner == null) weaponOwner = GetComponent<Rambler.Combat.Fighter>();
             var w = weaponOwner != null ? weaponOwner.weaponConfig : null;

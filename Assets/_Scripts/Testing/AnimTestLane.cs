@@ -50,6 +50,19 @@ namespace Rambler.Testing
         CoverUser cover;
         GrenadeThrower thrower;
 
+        //Reloading is the AI's job, and the AI is off: refill an empty magazine after a reload-length pause, at any step
+        //(a gun emptied at the end of one shooting step otherwise stays empty, replaying the reload, until the next)
+        float refillAt = -1f;
+        void Update()
+        {
+            if (fighter == null || character == null || !character.activeInHierarchy) return;
+            var gun = fighter.activeWeapon;
+            if (gun == null || fighter.weaponConfig == null || fighter.weaponConfig.isMelee) return;
+            if (gun.CurClip > 0) refillAt = -1f;
+            else if (refillAt < 0f) refillAt = Time.time + 1.6f; //As EnemyAI's reloadTime
+            else if (Time.time >= refillAt) { gun.Setup(fighter.weaponConfig, character, -1, 0); refillAt = -1f; }
+        }
+
         IEnumerator Start()
         {
             if (character == null) { Step = "no character"; yield break; }
@@ -135,20 +148,8 @@ namespace Rambler.Testing
             fighter.TargetCap = capsule;
             fighter.CombatTarget = target.GetComponentInChildren<CombatTarget>(); //Fighter aims at its (leading) position
             fighter.Attack(capsule.gameObject);
-            //Reloading is the AI's job, and the AI is off: refill an empty magazine after a reload-length pause
             float end = Time.time + seconds;
-            float refillAt = -1f;
-            while (Time.time < end)
-            {
-                var gun = fighter.activeWeapon;
-                if (gun != null && fighter.weaponConfig != null && !fighter.weaponConfig.isMelee)
-                {
-                    if (gun.CurClip > 0) refillAt = -1f;
-                    else if (refillAt < 0f) refillAt = Time.time + 1.6f; //As EnemyAI's reloadTime
-                    else if (Time.time >= refillAt) { gun.Setup(fighter.weaponConfig, character, -1, 0); refillAt = -1f; }
-                }
-                yield return null;
-            }
+            while (Time.time < end) yield return null;
             fighter.CancelTarget();
             if (cover != null) cover.Suppressing = false;
         }

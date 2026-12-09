@@ -36,6 +36,7 @@ namespace Rambler.Anim
         static readonly int CornerShootL = Animator.StringToHash("Corner Shoot L");
 
         static readonly int HitHash = Animator.StringToHash("HitAnim");
+        static readonly int HitVariantHash = Animator.StringToHash("HitVariant");
         static readonly int EmpHash = Animator.StringToHash("EMPAttack");
         static readonly int MeleeHash = Animator.StringToHash("meleeAttack");
         static readonly int SocialHash = Animator.StringToHash("Social");
@@ -193,7 +194,12 @@ namespace Rambler.Anim
         }
 
         // ---------- Actions ----------
-        public override void Hit() => SetTrigger(HitHash);
+        //HitVariant picks one of the hit reactions (Melee_Hit_Fullbody_A or _C) when the controller has more than one
+        public override void Hit()
+        {
+            if (HasParam(HitVariantHash)) anim.SetInteger(HitVariantHash, Random.Range(0, 2));
+            SetTrigger(HitHash);
+        }
         public override void CancelHit() { if (HasParam(HitHash)) anim.ResetTrigger(HitHash); }
         public override void Die(int variant)
         {

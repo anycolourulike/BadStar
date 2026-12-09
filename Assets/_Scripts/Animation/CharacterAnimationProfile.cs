@@ -32,6 +32,8 @@ namespace Rambler.Anim
         public WeaponAnimationSet pistolSet;
         public WeaponAnimationSet smgSet;
         public WeaponAnimationSet shotgunSet;
+        [Tooltip("Rifles (Pro Rifle Pack), pack set 4.")]
+        public WeaponAnimationSet rifleSet;
 
         [Header("Crossfades (seconds)")]
         public float aimFadeIn = 0.2f;
@@ -49,6 +51,8 @@ namespace Rambler.Anim
         [Header("One-offs")]
         public ActionClip melee = new ActionClip();
         public ActionClip hit = new ActionClip();
+        [Tooltip("A second hit reaction, picked at random half the time (empty: always the first).")]
+        public ActionClip hitAlt = new ActionClip();
         public ActionClip[] deaths = new ActionClip[0];
         public ActionClip use = new ActionClip();
         public ActionClip shield = new ActionClip();
@@ -67,7 +71,7 @@ namespace Rambler.Anim
         public ActionClip socialListen = new ActionClip();
         public ActionClip socialSmoke = new ActionClip();
 
-        /// <summary>The weapon set for a Weapon.CoverAnimSet (0 = own clips, one- or two-handed).</summary>
+        /// <summary>The weapon set for Fighter.PackAnimSet (0 = own clips, one- or two-handed; 4 = rifle).</summary>
         public WeaponAnimationSet ForPackSet(int set, bool oneHanded)
         {
             switch (set)
@@ -75,6 +79,7 @@ namespace Rambler.Anim
                 case 1: return pistolSet;
                 case 2: return smgSet;
                 case 3: return shotgunSet;
+                case 4: return rifleSet;
                 default: return oneHanded ? ownPistolSet : ownRifleSet;
             }
         }

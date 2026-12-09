@@ -83,8 +83,23 @@ namespace Rambler.Combat
         EnemyAI enemyAI;
         CompanionBrain companionBrain;
 
-        /// <summary>The TacticalMoves animation set for the weapon in hand (0 none / own clips, 1 pistol, 2 SMG, 3 shotgun).</summary>
-        public int PackAnimSet => weaponConfig != null ? weaponConfig.CoverAnimSet : 0;
+        /// <summary>The animation set for the weapon in hand: Weapon.CoverAnimSet (0 none / own clips, 1 pistol, 2 SMG, 3 shotgun),
+        /// and 4 for rifles when this character's animation has the rifle set (Animancer; Final IK holds the rifle, no weapon rig).</summary>
+        public int PackAnimSet
+        {
+            get
+            {
+                if (weaponConfig == null) return 0;
+                int set = weaponConfig.CoverAnimSet;
+                if (set == 0 && weaponConfig.isRifle && !weaponConfig.isMelee)
+                {
+                    var a = anims != null ? anims : Application.isPlaying ? Rambler.Anim.CharacterAnimation.For(this) : GetComponent<Rambler.Anim.CharacterAnimation>();
+                    if (Application.isPlaying) anims = a;
+                    if (a != null && a.Has(Rambler.Anim.AnimFeature.RifleSet)) return 4;
+                }
+                return set;
+            }
+        }
 
         //Distance the current weapon can hit from (0 if none yet)
         public float AttackRange => activeWeapon != null ? activeWeapon.GetRange() : 0f;
@@ -674,8 +689,7 @@ namespace Rambler.Combat
         IEnumerator AimInit()
         {
             yield return new WaitForSeconds(0.3f);
-            var aimTransform = activeWeapon.AimTransform();
-            weaponIk.AimTransform = aimTransform;
+            if (weaponIk != null && activeWeapon != null) weaponIk.AimTransform = activeWeapon.AimTransform(); //Characters without the old WeaponIK: CoverKneelAim aims
         }
 
         void DestroyOldWeapon(Transform handTransform)
@@ -703,7 +717,7 @@ namespace Rambler.Combat
 
         void AssignIKTarget()
         {
-            weaponIk.targetTransform.position = GetEnemyLocation() + (Vector3.up / 1.1f);
+            if (weaponIk != null && weaponIk.targetTransform != null) weaponIk.targetTransform.position = GetEnemyLocation() + (Vector3.up / 1.1f);
         }
 
         bool GetIsInRange()

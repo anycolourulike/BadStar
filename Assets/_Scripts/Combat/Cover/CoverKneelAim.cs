@@ -5,15 +5,17 @@ using Rambler.Movement;
 
 namespace Rambler.Combat
 {
-    //Holds a TacticalMoves-pack gun (pistol, SMG, shotgun: Weapon.CoverAnimSet > 0) the same way on every skeleton.
+    //Holds a gun with its own animation set (Fighter.PackAnimSet > 0: TacticalMoves pistol, SMG, shotgun, and the
+    //Pro Rifle Pack's rifle) the same way on every skeleton, with Final IK only:
     //  1. When the gun is equipped it is fitted into the right hand ONCE (Fighter calls FitGun): parented to the hand bone,
-    //     turned the way the pack's own gun sits in this skeleton's hand (packBarrelInHand / packUpInHand, worked out by
-    //     CharacterPipeline.PackHandMapping from the pack's exact pose), its grip marker (RH_Pos) in the palm.
-    //     From then on the pack clips' arms carry it: nothing twists the wrist each frame.
-    //  2. While such a gun is held the Animation Rigging weapon rigs are switched off (they would fight the clips).
+    //     turned the way the set's gun sits in this skeleton's hand (packBarrelInHand / packUpInHand etc., worked out by
+    //     CharacterPipeline.PackHandMapping from the pack's exact pose; the rifle along the line between the hands of the
+    //     rifle pack's aiming idle), its grip marker (RH_Pos) in the palm.
+    //     From then on the clips' arms carry it: nothing twists the wrist each frame.
+    //  2. While such a gun is held any old Animation Rigging weapon rigs are switched off (they would fight the clips).
     //  3. On top, in a fixed order after the animation (Final IK): firing, a light clamped spine aim brings the barrel onto
-    //     the target; in pack clips the left hand goes onto the gun's LH_Pos (it lets go to reload).
-    //Rifles (set 0) and other guns keep the old weapon rigs and are not touched here.
+    //     the target; in the set's clips the left hand goes onto the gun's LH_Pos (it lets go to reload).
+    //Guns without a set (on characters still on the Animator Controllers) keep the old weapon rigs and are not touched here.
     [DefaultExecutionOrder(100)] //After Mover, which sets the rig weights each Update
     public class CoverKneelAim : MonoBehaviour
     {
@@ -43,7 +45,7 @@ namespace Rambler.Combat
         [SerializeField] float carryPitch = 55f;
 
         [Header("Gun in the hand")]
-        [Tooltip("Fit pack guns into the hand when equipped (off: the held prefab's own offset under the hand socket).")]
+        [Tooltip("Fit set guns (pack guns and rifles) into the hand when equipped (off: the held prefab's own offset under the hand socket).")]
         [SerializeField] bool fitGun = true;
         [Tooltip("Where the grip (RH_Pos) sits: this share of the forearm's length out from the wrist towards the fingers...")]
         [SerializeField] float gripAlong = 0.3f;
@@ -60,6 +62,9 @@ namespace Rambler.Combat
         [Tooltip("The same for the pack's shotgun.")]
         [SerializeField] Vector3 packShotgunBarrelInHand = Vector3.forward;
         [SerializeField] Vector3 packShotgunUpInHand = Vector3.up;
+        [Tooltip("The same for a rifle in the Pro Rifle Pack's hold (zero: not worked out yet, the rifle is not fitted).")]
+        [SerializeField] Vector3 packRifleBarrelInHand = Vector3.zero;
+        [SerializeField] Vector3 packRifleUpInHand = Vector3.zero;
 
         Animator anim;
         Fighter fighter;
@@ -153,8 +158,8 @@ namespace Rambler.Combat
             Transform hand = anim.GetBoneTransform(HumanBodyBones.RightHand);
             if (hand == null) return false;
             int set = fighter.PackAnimSet;
-            Vector3 bH = set == 3 ? packShotgunBarrelInHand : set == 2 ? packSmgBarrelInHand : packBarrelInHand;
-            Vector3 uH = set == 3 ? packShotgunUpInHand : set == 2 ? packSmgUpInHand : packUpInHand;
+            Vector3 bH = set == 4 ? packRifleBarrelInHand : set == 3 ? packShotgunBarrelInHand : set == 2 ? packSmgBarrelInHand : packBarrelInHand;
+            Vector3 uH = set == 4 ? packRifleUpInHand : set == 3 ? packShotgunUpInHand : set == 2 ? packSmgUpInHand : packUpInHand;
             if (bH.sqrMagnitude < 0.01f || uH.sqrMagnitude < 0.01f) return false;
             if (!GunAxes(gun, gunRoot, out Vector3 barrel, out Vector3 up, out Vector3 gripLocal)) return false;
             if (!HandFrame.RightPalm(anim, gripAlong, gripOut, out Vector3 palm)) return false;
