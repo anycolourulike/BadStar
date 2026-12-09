@@ -169,6 +169,49 @@ namespace Rambler.Combat
         }
 
         //Where this shot actually goes: inside a cone that grows with the kick, climbing with it
+        //Line of fire: walls, cover and scenery (Obstruction and Default layers) between the muzzle and the target block
+        //the shot; the shooter's own body and gun and the target itself don't. Bullets would stop at the wall anyway.
+        static int lineOfFireMask = -1;
+        static readonly RaycastHit[] lineHits = new RaycastHit[8];
+        /// <summary>Would a shot from the gun's muzzle at the current target get there (nothing solid in the way)?</summary>
+        public bool LineOfFireClear()
+        {
+            if (activeWeapon == null || activeWeapon.MuzPos() == null || enemyPos == null) return true;
+            return ClearShot(activeWeapon.MuzPos().position, GetEnemyLocation() + Vector3.up / 1.1f);
+        }
+
+        public bool ClearShot(Vector3 muzzle, Vector3 aimPoint)
+        {
+            if (lineOfFireMask == -1) lineOfFireMask = LayerMask.GetMask("Default", "Obstruction");
+            //A muzzle poking into a wall would pass (a ray starting inside a collider doesn't see it), so the gun
+            //itself must be clear too: from the body's middle, at the muzzle's height, out to the muzzle
+            Vector3 body = new Vector3(transform.position.x, muzzle.y, transform.position.z);
+            return SegmentClear(body, muzzle) && SegmentClear(muzzle, aimPoint);
+        }
+
+        bool SegmentClear(Vector3 from, Vector3 to)
+        {
+            Vector3 d = to - from;
+            float len = d.magnitude;
+            if (len < 0.02f) return true;
+            int n = Physics.RaycastNonAlloc(from, d / len, lineHits, len, lineOfFireMask, QueryTriggerInteraction.Ignore);
+            //The target's whole body: from its Health up (its capsule may be a child collider)
+            Transform target = null;
+            if (enemyPos != null)
+            {
+                var h = enemyPos.GetComponentInParent<Rambler.Attributes.Health>();
+                target = h != null ? h.transform : enemyPos;
+            }
+            for (int i = 0; i < n; i++)
+            {
+                var t = lineHits[i].collider.transform;
+                if (t.IsChildOf(transform) || (target != null && t.IsChildOf(target))) continue;
+                if (lineHits[i].collider.attachedRigidbody != null && !lineHits[i].collider.attachedRigidbody.isKinematic) continue; //Loose props and bullets
+                return false;
+            }
+            return true;
+        }
+
         Vector3 KickedAim(Vector3 from, Vector3 aim)
         {
             Vector3 dir = aim - from;
@@ -306,6 +349,7 @@ namespace Rambler.Combat
                         {
                             if (BetweenBursts) return; //Bringing the muzzle back on target
                             Vector3 targetVector = GetEnemyLocation() + Vector3.up / 1.1f;
+                            if (!ClearShot(activeWeapon.MuzPos().position, targetVector)) return; //A wall or cover in the way: hold fire
                             targetVector = KickedAim(activeWeapon.MuzPos().position, targetVector);
                             activeWeapon.LaunchProjectile(activeWeapon.MuzPos(), targetVector);
                             AfterShot();

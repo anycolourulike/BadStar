@@ -26,14 +26,27 @@ namespace Rambler.Testing
         void Update()
         {
             if (lanes == null || lanes.Length == 0) return;
-            if (Input.GetKeyDown(KeyCode.RightArrow) || Input.GetKeyDown(KeyCode.D)) index = (index + 1) % lanes.Length;
-            if (Input.GetKeyDown(KeyCode.LeftArrow) || Input.GetKeyDown(KeyCode.A)) index = (index + lanes.Length - 1) % lanes.Length;
+            if (Input.GetKeyDown(KeyCode.RightArrow) || Input.GetKeyDown(KeyCode.D)) Step(1);
+            if (Input.GetKeyDown(KeyCode.LeftArrow) || Input.GetKeyDown(KeyCode.A)) Step(-1);
+            if (!Live(index)) Step(1); //Followed character was switched off: move to the next active one
             for (int i = 0; i < viewDirs.Length; i++) if (Input.GetKeyDown(KeyCode.Alpha1 + i)) view = i;
             if (Input.GetKeyDown(KeyCode.O)) overview = !overview;
             if (Input.GetKeyDown(KeyCode.Space)) paused = !paused;
             if (Input.GetKeyDown(KeyCode.Minus)) timeScale = Mathf.Max(0.1f, timeScale - 0.1f);
             if (Input.GetKeyDown(KeyCode.Equals)) timeScale = Mathf.Min(2f, timeScale + 0.1f);
             Time.timeScale = paused ? 0f : timeScale;
+        }
+
+        //Only characters that are switched on are followed (the obstacle course keeps all but one off)
+        bool Live(int i) => lanes[i] != null && lanes[i].isActiveAndEnabled && lanes[i].character != null && lanes[i].character.activeInHierarchy;
+
+        void Step(int dir)
+        {
+            for (int n = 1; n <= lanes.Length; n++)
+            {
+                int i = ((index + dir * n) % lanes.Length + lanes.Length) % lanes.Length;
+                if (Live(i)) { index = i; return; }
+            }
         }
 
         void LateUpdate()

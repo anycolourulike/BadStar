@@ -53,6 +53,9 @@ namespace Rambler.Testing
         IEnumerator Start()
         {
             if (character == null) { Step = "no character"; yield break; }
+            //A switched-off character waits here: tick it on (even in play) and it starts the course
+            while (!character.activeInHierarchy) { Step = "inactive"; yield return null; }
+            Step = "waiting";
             foreach (var mb in character.GetComponents<MonoBehaviour>())
                 if (System.Array.IndexOf(brains, mb.GetType().Name) >= 0) mb.enabled = false;
 

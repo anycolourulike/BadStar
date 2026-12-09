@@ -50,7 +50,64 @@ namespace Rambler.Combat
       worldParticles.Clear();
     }
 
-    public void OnDespawned() => CancelInvoke();
+    public void OnDespawned() { CancelInvoke(); hitPending = false; }
+
+    //---- Hitting things: a bullet stops at the first solid thing it meets (walls, cover, props, bodies), not only at
+    //objects with a hit script. Bodies and scripted targets (Health, Wall, Shield, hitboxes) deal damage and their own
+    //impact effect through their OnParticleCollision; anything else gets this bullet's impact effect here.
+    bool hitPending;            //Struck something this frame: goes back to the pool at the end of the frame
+    Vector3 hitPoint, hitNormal;
+    Vector3 lastPos;            //Rigidbody bullets sweep from here each frame (fast ones skip through thin walls otherwise)
+    static readonly List<ParticleCollisionEvent> collisionEvents = new List<ParticleCollisionEvent>();
+    static readonly RaycastHit[] sweepHits = new RaycastHit[8];
+
+    bool IsOwn(GameObject other) => Owner != null && (other == Owner || other.transform.IsChildOf(Owner.transform));
+
+    //Particle bullets (and the particles riding rigidbody bullets) report their collisions here as well as to the thing hit
+    void OnParticleCollision(GameObject other)
+    {
+      if (isGrenade || hitPending || IsOwn(other)) return;
+      Vector3 at = transform.position, n = -transform.forward;
+      var ps = GetComponent<ParticleSystem>();
+      if (ps != null && ps.GetCollisionEvents(other, collisionEvents) > 0) { at = collisionEvents[0].intersection; n = collisionEvents[0].normal; }
+      Struck(other, at, n, false);
+    }
+
+    //Rigidbody bullets: anything solid between last frame's position and this one
+    void Sweep()
+    {
+      if (worldParticles.Count > 0) return; //Particle bullets collide on their own
+      Vector3 now = transform.position, d = now - lastPos;
+      float len = d.magnitude;
+      if (len > 1e-4f)
+      {
+        int n = Physics.RaycastNonAlloc(lastPos, d / len, sweepHits, len, ~0, QueryTriggerInteraction.Ignore);
+        float best = float.MaxValue; int bi = -1;
+        for (int i = 0; i < n; i++)
+        {
+          if (sweepHits[i].distance >= best || IsOwn(sweepHits[i].collider.gameObject)) continue;
+          best = sweepHits[i].distance; bi = i;
+        }
+        if (bi >= 0) { var h = sweepHits[bi]; transform.position = h.point; Struck(h.collider.gameObject, h.point, h.normal, true); }
+      }
+      lastPos = transform.position;
+    }
+
+    void Struck(GameObject other, Vector3 at, Vector3 normal, bool tellIt)
+    {
+      hitPending = true; hitPoint = at; hitNormal = normal;
+      //A sweep hit is not a particle collision, so pass it on to whatever handles bullets (it may despawn us)
+      if (tellIt) other.SendMessageUpwards("OnParticleCollision", gameObject, SendMessageOptions.DontRequireReceiver);
+    }
+
+    void LateUpdate()
+    {
+      if (!hitPending || !gameObject.activeInHierarchy) return;
+      hitPending = false;
+      //Still out, so nothing with a hit script took it: plain scenery. Spark where it struck.
+      if (hitEffect != null) Rambler.Core.Pool.Spawn(hitEffect, hitPoint, Quaternion.LookRotation(hitNormal), null, 0f, 24);
+      ObjActiveFalse();
+    }
 
     bool begun;
     void Start() { if (!begun) Begin(); }
@@ -82,6 +139,7 @@ namespace Rambler.Combat
     {
       rangeReady = true;
       startPos = transform.position;
+      lastPos = startPos;
       spawnTime = Time.time;
       if (MaxRange <= 0f) return;
       //Some bullets are particles flying on their own in world space (SMG, shotgun), not riding this object
@@ -97,6 +155,8 @@ namespace Rambler.Combat
         if (!begun) Begin();
         if (isGrenade == true) return;
         Rb.AddForce(transform.forward * Time.deltaTime * speed);
+        if (!hitPending) Sweep();
+        if (hitPending) return;
         if (MaxRange <= 0f) return;
         float max2 = MaxRange * MaxRange;
         if ((transform.position - startPos).sqrMagnitude > max2) { ObjActiveFalse(); return; }

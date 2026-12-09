@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using UnityEngine.UI;
 using UnityEngine.Events;
 using UnityEngine.EventSystems;
@@ -69,9 +69,11 @@ namespace Rambler.Movement
         [Tooltip("Controllers with a LocoSet parameter (squad: Player Controller) walk and run on the TacticalMoves pistol / SMG " +
                  "clips when carrying one (LocoSet = Fighter.PackAnimSet), at those clips' own speeds.")]
         [SerializeField] bool packLocomotion = true;
-        static readonly Vector2 PackPistolWalkTop = new Vector2(1.01f, 2.70f); //Anim_HandGunWalkForward01 / RunForward01
-        static readonly Vector2 PackSmgWalkTop = new Vector2(1.07f, 2.67f);    //Anim_SMGWalkForward01 / RunForward01
-        static readonly Vector2 PackShotgunWalkTop = new Vector2(1.01f, 2.69f); //Anim_ShotGunWalkForward01 / RunForward01
+        //Pack sets 1-3 walk and run on the RifleLegs clips (Tools/Animation/Build Rifle Legs Locomotion): Pro Rifle Pack legs
+        //under each gun's TacticalMoves upper body, so all three share the rifle pack's speeds (walk forward / run forward)
+        static readonly Vector2 PackPistolWalkTop = new Vector2(1.98f, 4.94f);
+        static readonly Vector2 PackSmgWalkTop = new Vector2(1.98f, 4.94f);
+        static readonly Vector2 PackShotgunWalkTop = new Vector2(1.98f, 4.94f);
         bool hasLocoSet;
 
         int PackSet()
@@ -119,14 +121,18 @@ namespace Rambler.Movement
         [SerializeField] float maxAimBackSpeed = 1.0f;
         [Tooltip("Top speed side-stepping while aiming (m/s): nobody walks sideways quickly.")]
         [SerializeField] float maxAimSideSpeed = 0.75f;
+        /// <summary>Set by CoverUser while side-stepping out of cover to shoot: the step goes at the strafe clip's own
+        /// pace (feet stepping at their natural rate) instead of the slow aiming caps, which made it a slow-motion drift.</summary>
+        public bool StepOutPace { get; set; }
 
-        //TacticalMoves aim-movement clip speeds (normalized units/s) by direction: F, FR, R, BR, B, BL, L, FL
-        static readonly float[] PistolWalk = { 1.01f, 0.89f, 0.51f, 0.89f, 0.96f, 0.93f, 0.41f, 0.92f };
-        static readonly float[] PistolRun = { 2.70f, 2.31f, 2.73f, 3.00f, 2.71f, 2.31f, 2.73f, 3.00f };
-        static readonly float[] SmgWalk = { 1.07f, 1.12f, 0.48f, 1.12f, 1.12f, 1.13f, 0.48f, 1.12f };
-        static readonly float[] SmgRun = { 2.67f, 3.57f, 2.70f, 3.57f, 2.67f, 3.57f, 2.70f, 3.57f };
-        static readonly float[] ShotgunWalk = { 1.01f, 1.03f, 0.47f, 1.05f, 1.06f, 1.05f, 0.46f, 1.04f };
-        static readonly float[] ShotgunRun = { 2.69f, 3.53f, 2.69f, 3.55f, 2.70f, 3.53f, 2.69f, 3.55f };
+        //Aim-movement clip speeds (normalized units/s) by direction: F, FR, R, BR, B, BL, L, FL.
+        //RifleLegs clips: the Pro Rifle Pack moves at one speed in every direction, for all three sets
+        static readonly float[] PistolWalk = { 1.98f, 1.98f, 1.98f, 1.98f, 1.98f, 1.97f, 1.98f, 1.98f };
+        static readonly float[] PistolRun = { 4.94f, 4.94f, 4.94f, 4.94f, 4.94f, 4.94f, 4.94f, 4.94f };
+        static readonly float[] SmgWalk = PistolWalk;
+        static readonly float[] SmgRun = PistolRun;
+        static readonly float[] ShotgunWalk = PistolWalk;
+        static readonly float[] ShotgunRun = PistolRun;
 
         static float ByDirection(float[] table, float angle)
         {
@@ -433,14 +439,15 @@ namespace Rambler.Movement
                 //Heading straight for the target is just walking forward: the regular (speed-matched) locomotion does that best
                 bool strafing = aiming && lv.sqrMagnitude > 0.04f && moveAngle > 30f;
                 anims.SetAiming(strafing || (aiming && lv.sqrMagnitude <= 0.04f));
-                if (aiming && moveAngle > 110f && navMeshAgent.speed > maxAimBackSpeed) navMeshAgent.speed = maxAimBackSpeed;
+                if (StepOutPace) { }
+                else if (aiming && moveAngle > 110f && navMeshAgent.speed > maxAimBackSpeed) navMeshAgent.speed = maxAimBackSpeed;
                 else if (aiming && moveAngle > 60f && navMeshAgent.speed > maxAimSideSpeed) navMeshAgent.speed = maxAimSideSpeed;
                 float k = animator.isHuman ? Mathf.Max(0.01f, animator.humanScale * transform.lossyScale.y) : 1f;
                 int set = hasAimSet && aimFighter != null ? aimFighter.PackAnimSet : 0;
                 Vector2 feed = new Vector2(lv.x / k, lv.z / k); float aimPlayback = 1f;
                 if (set > 0) AimFeed(set, feed, out feed, out aimPlayback);
                 anims.SetAimMove(feed, aimPlayback);
-                if (aiming && navMeshAgent.speed > maxAimMoveSpeed) navMeshAgent.speed = maxAimMoveSpeed;
+                if (aiming && !StepOutPace && navMeshAgent.speed > maxAimMoveSpeed) navMeshAgent.speed = maxAimMoveSpeed;
             }
         }
 

@@ -32,6 +32,16 @@ namespace Rambler.Combat
         [Range(0f, 1f)]
         [SerializeField] float supportHandWeight = 1f;
 
+        [Header("Pistol carry (walking, not aiming)")]
+        [Tooltip("Lower the pistol while just walking or standing (locomotion, not aiming): the pack clips hold it up by the face.")]
+        [SerializeField] bool lowerPistolCarry = true;
+        [Tooltip("How far (m) the right hand comes down...")]
+        [SerializeField] float carryDrop = 0.28f;
+        [Tooltip("...and forward (m, negative back towards the body).")]
+        [SerializeField] float carryForward = 0.08f;
+        [Tooltip("Degrees the hand (and the gun in it) tips forward, muzzle down from pointing up.")]
+        [SerializeField] float carryPitch = 55f;
+
         [Header("Gun in the hand")]
         [Tooltip("Fit pack guns into the hand when equipped (off: the held prefab's own offset under the hand socket).")]
         [SerializeField] bool fitGun = true;
@@ -59,6 +69,9 @@ namespace Rambler.Combat
         bool[] rigActive;   //And whether it was switched on
         readonly IKSolverAim aim = new IKSolverAim();
         readonly IKSolverLimb leftArm = new IKSolverLimb();
+        readonly IKSolverLimb rightArm = new IKSolverLimb();
+        float carryWeight;
+        static readonly int[] carryStates = { Animator.StringToHash("locomotion") };
         bool ready;
         float holdWeight, aimWeight, handWeight;
         int[] fireHashes;
@@ -114,6 +127,15 @@ namespace Rambler.Combat
             leftArm.SetChain(la, lf, lh, transform);
             leftArm.goal = AvatarIKGoal.LeftHand;
             leftArm.bendModifier = IKSolverLimb.BendModifier.Animation; //Keep the clip's elbow
+            var ra = anim.GetBoneTransform(HumanBodyBones.RightUpperArm);
+            var rf = anim.GetBoneTransform(HumanBodyBones.RightLowerArm);
+            var rh = anim.GetBoneTransform(HumanBodyBones.RightHand);
+            if (ra != null && rf != null && rh != null)
+            {
+                rightArm.SetChain(ra, rf, rh, transform);
+                rightArm.goal = AvatarIKGoal.RightHand;
+                rightArm.bendModifier = IKSolverLimb.BendModifier.Animation;
+            }
             anims = Rambler.Anim.CharacterAnimation.For(this);
             if (anims == null) { enabled = false; return; }
             hasOverlay = anims.Has(Rambler.Anim.AnimFeature.PackOverlay);
@@ -238,6 +260,8 @@ namespace Rambler.Combat
             holdWeight = Mathf.MoveTowards(holdWeight, holding ? 1f : 0f, step);
             aimWeight = Mathf.MoveTowards(aimWeight, firing && fighter.EnemyPos != null && !Reloading ? 1f : 0f, step);
             handWeight = Mathf.MoveTowards(handWeight, packClip && !Reloading ? 1f : 0f, step);
+            bool carry = lowerPistolCarry && packClip && fighter.PackAnimSet == 1 && !firing && !Reloading && anims.InState(carryStates);
+            carryWeight = Mathf.MoveTowards(carryWeight, carry ? 1f : 0f, step * 0.7f);
 
             if (rigBuilder != null)
             {
@@ -302,6 +326,17 @@ namespace Rambler.Combat
                 aim.Update();
             }
 
+            //Pistol carry: the right hand (and the gun fitted in it) lower and tip forward, before the left hand follows it
+            if (carryWeight > 0.001f && rightArm.initiated)
+            {
+                Transform hand = rightArm.bone3.transform;
+                rightArm.IKPosition = hand.position - transform.up * carryDrop + transform.forward * carryForward;
+                rightArm.IKRotation = Quaternion.AngleAxis(carryPitch, transform.right) * hand.rotation;
+                rightArm.IKPositionWeight = carryWeight;
+                rightArm.IKRotationWeight = carryWeight;
+                rightArm.Update();
+            }
+
             //Left hand onto the gun (it lets go to fetch the magazine)
             if (lhMarker != null && supportHandWeight > 0f && handWeight > 0.001f)
             {
@@ -320,6 +355,7 @@ namespace Rambler.Combat
             lhMarker = FindDeep(gun.transform, "LH_Pos");
             if (!aim.initiated) aim.Initiate(transform);
             if (!leftArm.initiated) leftArm.Initiate(transform);
+            if (!rightArm.initiated && rightArm.bone1.transform != null) rightArm.Initiate(transform);
             if (GunAxes(gun, gun.transform, out Vector3 b, out Vector3 u, out _)) { barrelLocal = b; upLocal = u; }
         }
 

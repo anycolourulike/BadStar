@@ -38,8 +38,10 @@ namespace Rambler.Combat
         [Tooltip("Getting onto the cover spot (or stepping out to shoot) further than this is walked, with the feet moving, " +
                  "instead of sliding the body there in the cover pose.")]
         [SerializeField] float walkRepositionOver = 0.15f;
-        [Tooltip("Walking pace (m/s) for those short repositions.")]
+        [Tooltip("Slowest walking pace (m/s) for those short repositions. They are walked at least at the walk clip's own " +
+                 "speed, so the steps play at their natural rate instead of a slow-motion drift.")]
         [SerializeField] float repositionSpeed = 1.0f;
+        float RepositionPace => mover != null ? Mathf.Max(repositionSpeed, mover.WalkPace / 1.2f) : repositionSpeed;
         bool repositioning;
         Vector3 repositionTarget;
         float repositionSince;
@@ -69,6 +71,11 @@ namespace Rambler.Combat
         [SerializeField] float giveUpAfter = 6f;
 
         bool hasLowFire;
+        [Tooltip("Low cover, pistol: seconds the kneeling shot may be blocked by the cover itself before standing up over it.")]
+        [SerializeField] float kneelBlockedStand = 0.4f;
+        CoverPoint kneelCheckedCover;
+        bool kneelBlockedHere;
+        float kneelBlockedFor;
 
         [Tooltip("How many versions of each cover pose the animator has (CoverVariant 0, 1, 2...). One is picked at random per cover spot.")]
         [SerializeField] int poseVariants = 3;
@@ -216,10 +223,11 @@ namespace Rambler.Combat
                 bool walkStalled = agent.isStopped || (!agent.hasPath && !agent.pathPending); //e.g. stopped for a throw
                 if (!repositioning || walkStalled || Flat(repositionTarget - spot).sqrMagnitude > 0.01f)
                 {
-                    mover.MoveTo(spot, Mathf.Clamp01(repositionSpeed / Mathf.Max(0.1f, mover.maxSpeed)));
+                    mover.MoveTo(spot, Mathf.Clamp01(RepositionPace / Mathf.Max(0.1f, mover.maxSpeed)));
                     repositionTarget = spot;
                 }
                 repositioning = true;
+                if (mover != null) mover.StepOutPace = shooting && sideStep;
                 if (!shooting || LeanAiming)
                 {
                     var walkFace = Quaternion.LookRotation(Flat(low || wallFacing ? current.Facing : -current.Facing));
@@ -231,6 +239,7 @@ namespace Rambler.Combat
             if (repositioning)
             {
                 repositioning = false;
+                if (mover != null) mover.StepOutPace = false;
                 if (agent.hasPath) agent.ResetPath(); //Arrived: stand on the spot
             }
             if (offset.sqrMagnitude > 0.0004f) agent.Move(offset * Mathf.Min(1f, snapSpeed * Time.deltaTime));
@@ -244,6 +253,15 @@ namespace Rambler.Combat
             if (PoseSuspended) { SetParams(false, false, false, false, false); return; }
             //Pistols fire from a kneel behind low cover (Cover Low Fire); other guns still stand up over it
             bool kneelFire = low && shooting && hasLowFire && fighter != null && fighter.weaponConfig != null && fighter.weaponConfig.isPistol;
+            //...unless the wall is too tall to shoot over from the kneel: once the kneeling muzzle has had its line of fire
+            //blocked for a moment, stand up over this cover instead (until the character leaves it)
+            if (current != kneelCheckedCover) { kneelCheckedCover = current; kneelBlockedHere = false; kneelBlockedFor = 0f; }
+            if (kneelFire && !kneelBlockedHere)
+            {
+                kneelBlockedFor = fighter.LineOfFireClear() ? 0f : kneelBlockedFor + Time.deltaTime;
+                if (kneelBlockedFor > kneelBlockedStand) kneelBlockedHere = true;
+            }
+            if (kneelBlockedHere) kneelFire = false;
             if (hasLowFire) anims.SetCoverLowFire(kneelFire);
             SetParams(low && !shooting,
                       !low && !shooting && left, !low && !shooting && !left,
@@ -348,6 +366,7 @@ namespace Rambler.Combat
 
         public void Leave()
         {
+            if (mover != null) mover.StepOutPace = false;
             if (current != null)
             {
                 current.Release(gameObject);
