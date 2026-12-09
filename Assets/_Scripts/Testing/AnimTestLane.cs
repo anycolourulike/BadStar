@@ -80,18 +80,47 @@ namespace Rambler.Testing
             if (cover != null) cover.AutoSeek = false;
 
             yield return null; //Let the character's own Start equip its weapon first
+            //Mover switches the agent on a moment after it starts: orders before then fail ("only on an active agent")
+            while (agent == null || !agent.isActiveAndEnabled || !agent.isOnNavMesh) yield return null;
             if (testWeapon != null && fighter != null) fighter.EquipWeapon(testWeapon);
             if (thrower == null) Debug.Log($"[AnimTest] {character.name} has no GrenadeThrower: the grenade step is skipped.", character);
 
+            //Each lap runs on its own so switching the character off mid-lap (to test characters one at a time) can stop it
+            //cleanly; switched back on, it starts again from the start
             while (true)
             {
-                yield return Routine();
-                Loops++;
-                Step = "restarting";
-                yield return new WaitForSeconds(restartPause);
+                lapDone = false;
+                var lap = StartCoroutine(RunLap());
+                bool aborted = false;
+                while (!lapDone)
+                {
+                    if (!character.activeInHierarchy) { StopCoroutine(lap); aborted = true; break; }
+                    yield return null;
+                }
+                if (aborted)
+                {
+                    if (fighter != null) fighter.CancelTarget();
+                    if (cover != null) cover.Suppressing = false;
+                }
+                else
+                {
+                    Loops++;
+                    Step = "restarting";
+                    yield return new WaitForSeconds(restartPause);
+                }
+                //Switched off (mid-lap or during the pause): wait to be switched back on, and onto the NavMesh, before the reset
+                while (!character.activeInHierarchy) { Step = "inactive"; yield return null; }
+                while (!agent.isActiveAndEnabled || !agent.isOnNavMesh) yield return null;
                 ResetToStart();
                 yield return new WaitForSeconds(0.5f);
             }
+        }
+
+        bool lapDone;
+        IEnumerator RunLap()
+        {
+            yield return Routine();
+            lapDone = true;
         }
 
         IEnumerator Routine()
