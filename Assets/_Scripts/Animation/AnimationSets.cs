@@ -50,6 +50,25 @@ namespace Rambler.Anim
         public bool IsSet => anim.IsSet;
     }
 
+    /// <summary>One cut of a blade, full body: a stretch of a clip (several cuts can share one combo clip).
+    /// Times are seconds into the clip as authored; anim.speed scales them.</summary>
+    [Serializable]
+    public class SwingClip
+    {
+        public AnimClip anim;
+        [Tooltip("Seconds into the clip the cut starts (its wind-up).")]
+        public float start;
+        [Tooltip("Seconds into the clip the blade strikes: the hit lands (Fighter.MeleeEvent), unless the clip has its own MeleeEvent.")]
+        public float hit = 0.5f;
+        [Tooltip("Seconds into the clip the cut is done: it hands back, or the next cut follows on.")]
+        public float end = 1f;
+        [Tooltip("Seconds to fade in.")]
+        public float fadeIn = 0.1f;
+        [Tooltip("Seconds to fade back out.")]
+        public float fadeOut = 0.2f;
+        public bool IsSet => anim.IsSet;
+    }
+
     /// <summary>Drawing a gun, on the upper body: the hand reaches the holster (the old gun goes, the new one appears),
     /// then brings the gun up to aim. Times are seconds into the clip as authored; anim.speed scales them.</summary>
     [Serializable]

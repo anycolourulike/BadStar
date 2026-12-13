@@ -240,10 +240,41 @@ public static class AnimationSetBuilder
         //Draws (Mixamo, Humanoid): times measured on the clips (right hand at the holster, gun up and still)
         p.drawLong = Draw(DrawLongClip, 1.6f, start: 0.25f, grab: 0.7f, ready: 1.85f);
         p.drawShort = Draw(DrawShortClip, 1.6f, start: 0.1f, grab: 0.5f, ready: 1.45f);
+
+        //Blade cuts, played in this order: times measured on the clips (wind-up, the right hand's fastest point, settled).
+        //The combo clip holds three cuts back to back, so they follow straight on from each other.
+        var slash = AssetDatabase.LoadAssetAtPath<AnimationClip>(SwordSlashClip);
+        var outward = FbxClip(SwordOutwardClip);
+        var combo = FbxClip(SwordComboClip);
+        p.bladeSwings = new[]
+        {
+            Swing(slash, SwingSpeed, start: 0.35f, hit: 1.0f, end: 1.5f),
+            Swing(outward, SwingSpeed, start: 0.25f, hit: 0.88f, end: 1.35f),
+            Swing(combo, SwingSpeed, start: 0.35f, hit: 1.0f, end: 1.4f),
+            Swing(combo, SwingSpeed, start: 1.4f, hit: 2.0f, end: 2.4f),
+            Swing(combo, SwingSpeed, start: 2.4f, hit: 3.0f, end: 3.45f),
+        };
+        p.bladeSwings = System.Array.FindAll(p.bladeSwings, s => s.IsSet);
+        if (p.bladeSwings.Length == 0) Debug.LogWarning("[AnimSets] no blade swing clips found");
     }
 
     const string DrawLongClip = "Assets/_Animations/Misc/miner3@Grab Rifle From The Side.fbx";
     const string DrawShortClip = "Assets/_Animations/Misc/SecTeamLead@Drawing Gun.fbx";
+    const string SwordSlashClip = "Assets/_Animations/Melee/Sword Slash.anim";
+    const string SwordOutwardClip = "Assets/_Animations/Rambler/Rambler Anims/Rambler Custom/Stable Sword Outward Slash.fbx";
+    const string SwordComboClip = "Assets/_Animations/Rambler/Rambler Anims/Rambler Custom/One Hand Sword Combo.fbx";
+    const float SwingSpeed = 1.8f; //Each cut strikes about a third of a second after it starts
+
+    static AnimationClip FbxClip(string fbx)
+    {
+        foreach (var o in AssetDatabase.LoadAllAssetsAtPath(fbx))
+            if (o is AnimationClip c && !c.name.StartsWith("__preview")) return c;
+        Debug.LogWarning("[AnimSets] clip missing: " + fbx);
+        return null;
+    }
+
+    static SwingClip Swing(AnimationClip clip, float speed, float start, float hit, float end) =>
+        clip == null ? new SwingClip() : new SwingClip { anim = AnimClip.Of(clip, speed), start = start, hit = hit, end = end };
 
     static DrawClip Draw(string fbx, float speed, float start, float grab, float ready)
     {

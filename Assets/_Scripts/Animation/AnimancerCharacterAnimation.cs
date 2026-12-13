@@ -50,6 +50,13 @@ namespace Rambler.Anim
         float weaponPose;
         AnimationClip meleeSwing;
 
+        //Blade cuts: which one is next, and the one playing (its hit not yet landed while swingHit >= 0)
+        int swingIndex;
+        float swingDoneAt = -10f;
+        SwingClip swing;
+        float swingHit = -1f;
+        const float SwingChainGap = 1.2f; //Seconds after a cut within which the next one follows on in the chain
+
         //One-offs asked for since the last update (like Animator triggers)
         bool wantMelee, wantHit, wantUse, wantPickUp, wantPickUpHead, wantRoll, wantEmp, wantThrow, wantKneel, wantStandUp, wantShield, wantDrone;
         int wantDeath;
@@ -269,6 +276,7 @@ namespace Rambler.Anim
             aimPlayback = Mathf.SmoothDamp(aimPlayback, aimPlaybackTarget, ref aimPlaybackVel, 0.1f, Mathf.Infinity, dt);
 
             if (body != Body.Dead) Decide();
+            LandSwing();
             Drive();
         }
 
@@ -283,7 +291,8 @@ namespace Rambler.Anim
             if (Take(ref wantShield, p.shield)) return;
             if (Take(ref wantPickUpHead, p.pickUpHead)) return;
             //Running flat out drops out of any one-off (squad controller)
-            if (forwardSpeed > p.sprintBreakOut && !aiming && body != Body.Locomotion) { GoLocomotion(0.19f); return; }
+            //(but not out of a blade cut: the AI swings as it closes in, and the cut is short)
+            if (forwardSpeed > p.sprintBreakOut && !aiming && body != Body.Locomotion && !Swinging) { GoLocomotion(0.19f); return; }
             if (Take(ref wantRoll, p.roll)) return;
             if (Take(ref wantPickUp, p.pickUp)) return;
             if (Take(ref wantDrone, p.launchDrone)) return;
@@ -331,6 +340,14 @@ namespace Rambler.Anim
                 var next = afterAction; afterAction = null;
                 if (next != null && next.IsSet) { Play(Body.Action, next); return; }
                 GoLocomotion(action.fadeOut); return;
+            }
+
+            //A blade: its own cuts, in turn (an attack asked for mid-cut waits for it to hand back)
+            if (wantMelee && meleeSwing != null && HasSwings && body == Body.Locomotion)
+            {
+                wantMelee = false;
+                PlaySwing();
+                return;
             }
 
             //Melee only starts from moving (like the controllers' locomotion -> Attack)
@@ -428,6 +445,57 @@ namespace Rambler.Anim
             if (s == bodyState) s.NormalizedTime = 0f; //Replaying the same one-off restarts it
             Go(b, s, fade, a.footIK);
             s.NormalizedTime = 0f;
+        }
+
+        // ---------- blade cuts ----------
+
+        ActionClip swingAction; //The cut playing, as a one-off (so the usual exit-time hand-back ends it)
+
+        bool HasSwings => profile != null && profile.bladeSwings != null && profile.bladeSwings.Length > 0;
+        bool Swinging => body == Body.Action && swingAction != null && action == swingAction;
+
+        void PlaySwing()
+        {
+            var cuts = profile.bladeSwings;
+            //A pause in the attacks starts the chain again from its first cut
+            swingIndex = Time.time - swingDoneAt > SwingChainGap ? 0 : (swingIndex + 1) % cuts.Length;
+            var w = cuts[swingIndex];
+            var s = w != null ? ClipStateFor(w.anim) : null;
+            if (s == null || s.Length <= 0f) return;
+            float len = s.Length;
+            swing = w;
+            swingAction = new ActionClip { anim = w.anim, fadeIn = w.fadeIn, exitTime = Mathf.Clamp01(w.end / len), fadeOut = w.fadeOut, footIK = false };
+            action = swingAction;
+            //A combo clip's next cut follows straight on from where the last one ended (same state, still playing)
+            bool followsOn = s == bodyState || s.Weight > 0.01f;
+            followsOn &= Mathf.Abs(s.Time - w.start) < 0.3f;
+            Go(Body.Action, s, followsOn ? 0.05f : w.fadeIn, false);
+            if (!followsOn) s.Time = w.start;
+            //The hit lands at the measured strike time, unless the clip has its own MeleeEvent (Sword Slash), which fires itself
+            swingHit = ClipHasEvent(w.anim.clip, "MeleeEvent") ? -1f : w.hit;
+            swingDoneAt = Time.time + Mathf.Max(0f, w.end - w.start) / Mathf.Max(0.01f, w.anim.speed);
+        }
+
+        //The blade strikes: the hit lands now (Fighter.MeleeEvent, as the punch's animation event does)
+        void LandSwing()
+        {
+            if (swingHit < 0f) return;
+            if (!Swinging) { swingHit = -1f; return; } //Interrupted (hit, death...) before it struck
+            if (bodyState == null || bodyState.Time < swingHit) return;
+            swingHit = -1f;
+            //Sent where the clips' own animation events go: the Animator's object
+            (rig != null ? rig.gameObject : gameObject).SendMessage("MeleeEvent", SendMessageOptions.DontRequireReceiver);
+        }
+
+        static readonly Dictionary<AnimationClip, bool> clipEvents = new Dictionary<AnimationClip, bool>();
+        static bool ClipHasEvent(AnimationClip clip, string function)
+        {
+            if (clip == null) return false;
+            if (clipEvents.TryGetValue(clip, out bool has)) return has;
+            has = false;
+            foreach (var e in clip.events) if (e.functionName == function) { has = true; break; }
+            clipEvents[clip] = has;
+            return has;
         }
 
         void Go(Body b, AnimancerState s, float fade, bool footIK)

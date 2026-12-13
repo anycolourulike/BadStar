@@ -72,6 +72,10 @@ namespace Rambler.Anim
         [Tooltip("Pistols and SMGs: drawn from the holster.")]
         public DrawClip drawShort = new DrawClip();
 
+        [Header("Blade (a melee weapon with its own swing)")]
+        [Tooltip("Cuts played in turn while the attacks keep coming; a pause starts again from the first.")]
+        public SwingClip[] bladeSwings = new SwingClip[0];
+
         [Header("Guard social idles")]
         public ActionClip socialTalk = new ActionClip();
         public ActionClip socialListen = new ActionClip();
