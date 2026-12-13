@@ -168,14 +168,34 @@ namespace Rambler.Anim
             if (set != null) PlayOverlay(set.reload);
         }
 
-        void PlayOverlay(AnimClip c)
+        public override bool PackDraw(int packSet, out float grabDelay, out float readyDelay)
+        {
+            grabDelay = readyDelay = 0f;
+            Setup();
+            var d = ready && profile != null ? profile.DrawFor(packSet) : null;
+            if (d == null) return false;
+            float len = Mathf.Max(0.01f, d.anim.clip.length);
+            float speed = d.anim.speed > 0.01f ? d.anim.speed : 1f;
+            //Fades out over fadeOut real seconds from the ready time; stops once faded
+            float outStart = d.ready / len, outLen = d.fadeOut * speed / len;
+            PlayOverlay(d.anim, d.start / len, outStart, outLen, d.fadeIn);
+            grabDelay = d.GrabDelay;
+            readyDelay = d.ReadyDelay;
+            return true;
+        }
+
+        //The overlay's shape: where (normalized) it starts fading out, over how much, and how fast it fades in
+        float overlayOutStart = 0.78f, overlayOutLen = 0.12f, overlayFadeIn = 0.06f;
+
+        void PlayOverlay(AnimClip c, float from = 0f, float outStart = 0.78f, float outLen = 0.12f, float fadeIn = 0.06f)
         {
             Setup();
             if (!ready || !c.IsSet) return;
             float w = upperLayer.Weight;
             overlayState = upperLayer.Play(c.clip);
-            overlayState.Speed = c.speed;
-            overlayState.NormalizedTime = 0f;
+            overlayState.Speed = c.speed > 0.01f ? c.speed : 1f;
+            overlayState.NormalizedTime = from;
+            overlayOutStart = outStart; overlayOutLen = Mathf.Max(0.001f, outLen); overlayFadeIn = Mathf.Max(0.01f, fadeIn);
             upperLayer.Weight = w; //Fades in from where it was (UpdatePackOverlay)
         }
 
@@ -183,14 +203,18 @@ namespace Rambler.Anim
         {
             if (!ready) return;
             lastOverlayUpdate = Time.frameCount;
-            float target = 0f;
+            float target = 0f, fade = 0.06f;
             if (overlayState != null && overlayState.IsPlaying)
             {
                 float t = overlayState.NormalizedTime;
-                if (t >= 0.95f) { overlayState.Stop(); overlayState = null; }
-                else target = t < 0.78f ? 1f : Mathf.Clamp01(1f - (t - 0.78f) / 0.12f);
+                if (t >= Mathf.Min(0.999f, overlayOutStart + overlayOutLen + 0.05f)) { overlayState.Stop(); overlayState = null; }
+                else
+                {
+                    target = t < overlayOutStart ? 1f : Mathf.Clamp01(1f - (t - overlayOutStart) / overlayOutLen);
+                    if (target >= 1f) fade = overlayFadeIn;
+                }
             }
-            upperLayer.Weight = Mathf.MoveTowards(upperLayer.Weight, target, deltaTime / 0.06f);
+            upperLayer.Weight = Mathf.MoveTowards(upperLayer.Weight, target, deltaTime / fade);
         }
 
         // ---------- queries ----------

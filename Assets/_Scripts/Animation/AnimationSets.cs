@@ -49,4 +49,28 @@ namespace Rambler.Anim
         public bool footIK;
         public bool IsSet => anim.IsSet;
     }
+
+    /// <summary>Drawing a gun, on the upper body: the hand reaches the holster (the old gun goes, the new one appears),
+    /// then brings the gun up to aim. Times are seconds into the clip as authored; anim.speed scales them.</summary>
+    [Serializable]
+    public class DrawClip
+    {
+        public AnimClip anim;
+        [Tooltip("Seconds into the clip the draw starts (skips a still lead-in).")]
+        public float start;
+        [Tooltip("Seconds into the clip the hand is at the holster: the old gun goes, the new one appears.")]
+        public float grab = 0.5f;
+        [Tooltip("Seconds into the clip the gun is up: the overlay fades out and firing may start.")]
+        public float ready = 1.5f;
+        [Tooltip("Seconds the overlay fades in (from whatever the arms were doing).")]
+        public float fadeIn = 0.15f;
+        [Tooltip("Seconds the overlay fades out at the ready time.")]
+        public float fadeOut = 0.2f;
+        public bool IsSet => anim.IsSet;
+        float Speed => anim.speed > 0.01f ? anim.speed : 1f;
+        /// <summary>Real seconds from the start of the draw to the hand reaching the holster.</summary>
+        public float GrabDelay => Mathf.Max(0f, grab - start) / Speed;
+        /// <summary>Real seconds from the start of the draw until the overlay has faded and the gun is ready.</summary>
+        public float ReadyDelay => Mathf.Max(0f, ready - start) / Speed + fadeOut;
+    }
 }

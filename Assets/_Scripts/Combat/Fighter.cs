@@ -114,7 +114,60 @@ namespace Rambler.Combat
         {
             Health.targetDeath -= OnTargetDeath;
             Health.playerDeath -= StopMovement;
+            FinishDraw(); //Its coroutine stops with this: show the gun, drop the old one
         }
+
+        // ---------- Drawing ----------
+        //Changing guns during play draws the new one (CoverKneelAim plays the upper-body clip): the old gun stays in the
+        //hand until it reaches the holster, then it goes and the new one appears and comes up. No shots meanwhile.
+        [Header("Drawing")]
+        [Tooltip("Play the draw when the gun in hand changes during play (pack guns, Animancer characters).")]
+        [SerializeField] bool animateDraw = true;
+        bool equipReady;                    //Start's own equip is done: later equips are weapon changes
+        Coroutine drawRoutine;
+        GameObject holsterProp;             //The old gun, on its way to the holster
+        Renderer[] drawHidden;              //The new gun's renderers, off until the hand has it
+        /// <summary>A draw is playing (the gun is not up yet).</summary>
+        public bool IsDrawing => drawRoutine != null;
+
+        //Takes the gun in hand out of the way of the swap and keeps it as a prop (no longer the weapon)
+        GameObject KeepOutgoing()
+        {
+            var go = weaponRef != null ? weaponRef : FindChildWithTag();
+            if (go == null) return null;
+            go.tag = "Untagged"; //FindChildWithTag must not find it
+            foreach (var b in go.GetComponentsInChildren<MonoBehaviour>(true)) b.enabled = false;
+            if (weaponRef == go) weaponRef = null;
+            return go;
+        }
+
+        IEnumerator DrawRoutine(float grabDelay, float readyDelay)
+        {
+            yield return new WaitForSeconds(grabDelay);
+            if (holsterProp != null) Destroy(holsterProp);
+            holsterProp = null;
+            ShowDrawn();
+            yield return new WaitForSeconds(Mathf.Max(0f, readyDelay - grabDelay));
+            drawRoutine = null;
+        }
+
+        void ShowDrawn()
+        {
+            if (drawHidden != null) foreach (var r in drawHidden) if (r != null) r.enabled = true;
+            drawHidden = null;
+        }
+
+        //Ends a draw at once (another equip, or this switched off)
+        void FinishDraw()
+        {
+            if (drawRoutine != null) StopCoroutine(drawRoutine);
+            drawRoutine = null;
+            if (holsterProp != null) Destroy(holsterProp);
+            holsterProp = null;
+            ShowDrawn();
+        }
+
+        bool SelfDead() { var h = GetComponent<Health>(); return h != null && h.IsDead(); }
 
         void Start()
         {
@@ -148,8 +201,9 @@ namespace Rambler.Combat
                 else
                 {
                     EquipUnarmed();
-                }                                
+                }
             }
+            equipReady = true;
         }
 
         // ---------- Kick and bursts ----------
@@ -324,6 +378,8 @@ namespace Rambler.Combat
             if (coverUser != null && coverUser.HoldingFire) return;
             //Mid-reload (the pack reload clip is still playing): wait for it, even if the magazine is already refilled
             if (kneelAim != null && kneelAim.IsReloading) return;
+            //Drawing a gun: wait until it is up
+            if (IsDrawing) return;
             if (!this.gameObject.CompareTag("Player"))
             {                
                 if (activeWeapon.curClip <= 0)
@@ -416,11 +472,27 @@ namespace Rambler.Combat
                 return;
             }
 
+            //A gun change during play is drawn: the old gun is kept as a prop until the hand reaches the holster
+            Weapon previous = weaponConfig;
+            FinishDraw();
+            bool draw = animateDraw && equipReady && isActiveAndEnabled && previous != null && previous != weapon
+                        && !weapon.isMelee && weapon != unarmed && kneelAim != null && !SelfDead();
+            GameObject outgoing = draw ? KeepOutgoing() : null;
+
             RememberAmmo(); //The gun being put away keeps its counts for next time
             DestroyOldWeapon(handTransform: handTransform);
             weaponConfig = weapon;
 
             Spawn(handTransform: handTransform, animator: anim);
+            if (draw && weaponRef != null && kneelAim.Draw(PackAnimSet, out float grab, out float readyIn))
+            {
+                holsterProp = outgoing;
+                var hide = new System.Collections.Generic.List<Renderer>();
+                foreach (var r in weaponRef.GetComponentsInChildren<Renderer>()) if (r.enabled) { r.enabled = false; hide.Add(r); }
+                drawHidden = hide.ToArray();
+                drawRoutine = StartCoroutine(DrawRoutine(grab, readyIn));
+            }
+            else if (outgoing != null) Destroy(outgoing);
             if (activeWeapon == null) return; //Weapon prefab without an ActiveWeapon
             activeWeapon.SetRigController = rigController;
             //Enemies always get a fresh gun (unlimited reserve); everyone else gets back what this gun had

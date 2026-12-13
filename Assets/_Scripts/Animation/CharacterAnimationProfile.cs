@@ -66,6 +66,12 @@ namespace Rambler.Anim
         public ActionClip kneelIdle = new ActionClip();
         public ActionClip standUp = new ActionClip();
 
+        [Header("Drawing a gun (upper body, on a weapon change)")]
+        [Tooltip("Rifles and shotguns: grabbed from the side.")]
+        public DrawClip drawLong = new DrawClip();
+        [Tooltip("Pistols and SMGs: drawn from the holster.")]
+        public DrawClip drawShort = new DrawClip();
+
         [Header("Guard social idles")]
         public ActionClip socialTalk = new ActionClip();
         public ActionClip socialListen = new ActionClip();
@@ -87,6 +93,13 @@ namespace Rambler.Anim
         /// <summary>The character's own walk for a guard WeaponPose (0 unarmed, 1 pistol, 2 rifle).</summary>
         public LinearMix OwnLocomotion(int weaponPose) =>
             weaponPose == 1 && ownPistol.IsSet ? ownPistol : weaponPose == 2 && ownRifle.IsSet ? ownRifle : unarmed;
+
+        /// <summary>The draw for a pack set (3 shotgun / 4 rifle: long; 1 pistol / 2 SMG: short). Null if none.</summary>
+        public DrawClip DrawFor(int packSet)
+        {
+            var d = packSet >= 3 ? drawLong : packSet >= 1 ? drawShort : null;
+            return d != null && d.IsSet ? d : null;
+        }
 
         public ActionClip Death(int variant) =>
             deaths == null || deaths.Length == 0 ? null : deaths[Mathf.Clamp(variant - 1, 0, deaths.Length - 1)];

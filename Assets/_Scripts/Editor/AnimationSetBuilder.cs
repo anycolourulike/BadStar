@@ -236,6 +236,22 @@ public static class AnimationSetBuilder
         p.socialTalk = Action(b, map, "Social Talk");
         p.socialListen = Action(b, map, "Social Listen");
         p.socialSmoke = Action(b, map, "Social Smoke");
+
+        //Draws (Mixamo, Humanoid): times measured on the clips (right hand at the holster, gun up and still)
+        p.drawLong = Draw(DrawLongClip, 1.6f, start: 0.25f, grab: 0.7f, ready: 1.85f);
+        p.drawShort = Draw(DrawShortClip, 1.6f, start: 0.1f, grab: 0.5f, ready: 1.45f);
+    }
+
+    const string DrawLongClip = "Assets/_Animations/Misc/miner3@Grab Rifle From The Side.fbx";
+    const string DrawShortClip = "Assets/_Animations/Misc/SecTeamLead@Drawing Gun.fbx";
+
+    static DrawClip Draw(string fbx, float speed, float start, float grab, float ready)
+    {
+        AnimationClip clip = null;
+        foreach (var o in AssetDatabase.LoadAllAssetsAtPath(fbx))
+            if (o is AnimationClip c && !c.name.StartsWith("__preview")) clip = c;
+        if (clip == null) { Debug.LogWarning("[AnimSets] draw clip missing: " + fbx); return new DrawClip(); }
+        return new DrawClip { anim = AnimClip.Of(clip, speed), start = start, grab = grab, ready = ready };
     }
 
     //A one-off state: its clip and speed, the Any State fade into it, and when / how it hands back

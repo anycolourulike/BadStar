@@ -57,6 +57,9 @@ namespace Rambler.Anim
         /// <summary>One shot on the upper body: 0 standing, 1 leaning round a right edge, 2 a left edge.</summary>
         public abstract void PackShoot(int pose);
         public abstract void PackReload();
+        /// <summary>Draws a gun of this pack set on the upper body. Returns false if there is no draw clip; otherwise the
+        /// real seconds until the hand is at the holster (swap the gun then) and until the gun is up and ready.</summary>
+        public virtual bool PackDraw(int packSet, out float grabDelay, out float readyDelay) { grabDelay = readyDelay = 0f; return false; }
         /// <summary>Keeps the overlay layer faded in while a shot or reload plays (every frame).</summary>
         public abstract void UpdatePackOverlay(float deltaTime);
         /// <summary>Is the body in (or heading into) one of these states?</summary>

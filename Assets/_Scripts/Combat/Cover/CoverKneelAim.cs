@@ -102,6 +102,25 @@ namespace Rambler.Combat
         /// <summary>The pack reload is playing: no shots until it ends (the magazine may already be full again).</summary>
         public bool IsReloading => enabled && Reloading;
 
+        //Drawing a gun on a weapon change (upper-body overlay): like a reload, no aim IK, no support hand, no shots
+        float drawUntil;
+        bool Drawing => Time.time < drawUntil;
+        bool Busy => Reloading || Drawing;
+        /// <summary>A reload or a draw is playing: no shots until it ends.</summary>
+        public bool IsBusy => enabled && Busy;
+
+        /// <summary>Plays the draw for a pack set (Fighter calls this on a weapon change). Returns false if there is none;
+        /// otherwise the real seconds until the hand is at the holster (swap the gun then) and until it is up and ready.</summary>
+        public bool Draw(int packSet, out float grabDelay, out float readyDelay)
+        {
+            grabDelay = readyDelay = 0f;
+            if (!ready || !enabled || !hasOverlay || anims == null || packSet <= 0) return false;
+            if (!anims.PackDraw(packSet, out grabDelay, out readyDelay)) return false;
+            reloadUntil = 0f; //A reload in progress is dropped with the old gun
+            drawUntil = Time.time + readyDelay;
+            return true;
+        }
+
         void Awake()
         {
             anim = GetComponent<Animator>();
@@ -235,13 +254,13 @@ namespace Rambler.Combat
 
         void OnFired()
         {
-            if (!hasOverlay || !Active || !packClip || Reloading) return;
+            if (!hasOverlay || !Active || !packClip || Busy) return;
             anims.PackShoot(anims.CornerShot()); //The standing shot over a lean would pull the upper body back square
         }
 
         void OnReloading()
         {
-            if (!hasOverlay || !PackGun || Reloading) return;
+            if (!hasOverlay || !PackGun || Busy) return;
             reloadUntil = Time.time + packReloadTime;
             anims.PackReload();
         }
@@ -258,14 +277,16 @@ namespace Rambler.Combat
             firing = packClip && anims.InState(fireHashes);
 
             //NPCs wait out an empty magazine before refilling: show the reload while they wait
-            if (hooked != null && hooked.CurClip <= 0 && !Reloading && holding && packClip) OnReloading();
+            if (hooked != null && hooked.CurClip <= 0 && !Busy && holding && packClip) OnReloading();
             anims.UpdatePackOverlay(Time.deltaTime);
 
             float step = Time.deltaTime / Mathf.Max(0.01f, blendTime);
+            //A draw drops the IK at once (the overlay takes the arms within its fade-in) and brings it back as it ends
+            float busyStep = Drawing ? Time.deltaTime / 0.1f : step;
             holdWeight = Mathf.MoveTowards(holdWeight, holding ? 1f : 0f, step);
-            aimWeight = Mathf.MoveTowards(aimWeight, firing && fighter.EnemyPos != null && !Reloading ? 1f : 0f, step);
-            handWeight = Mathf.MoveTowards(handWeight, packClip && !Reloading ? 1f : 0f, step);
-            bool carry = lowerPistolCarry && packClip && fighter.PackAnimSet == 1 && !firing && !Reloading && anims.InState(carryStates);
+            aimWeight = Mathf.MoveTowards(aimWeight, firing && fighter.EnemyPos != null && !Busy ? 1f : 0f, Busy ? busyStep : step);
+            handWeight = Mathf.MoveTowards(handWeight, packClip && !Busy ? 1f : 0f, Busy ? busyStep : step);
+            bool carry = lowerPistolCarry && packClip && fighter.PackAnimSet == 1 && !firing && !Busy && anims.InState(carryStates);
             carryWeight = Mathf.MoveTowards(carryWeight, carry ? 1f : 0f, step * 0.7f);
 
             if (rigBuilder != null)
