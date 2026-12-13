@@ -45,6 +45,18 @@ namespace Rambler.Control
         [Header("Weapon")]
         [SerializeField] float reloadTime = 1.6f;
 
+        [Header("Grenades")]
+        [Tooltip("Throws grenades on its own (needs a GrenadeThrower): at a target in cover or bunched up with another, never near the squad.")]
+        [SerializeField] bool throwsGrenades = true;
+        [Tooltip("Seconds between grenades from the whole squad, so they don't all throw at once.")]
+        [SerializeField] float squadGrenadeGap = 8f;
+        static float squadNextGrenade;
+        //Editor play mode can skip the domain reload (Time.time starts again from 0)
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void ResetSquadGrenade() => squadNextGrenade = 0f;
+        GrenadeThrower thrower;
+        float nextGrenadeCheck;
+
         NavMeshAgent agent;
         Fighter fighter;
         Mover mover;
@@ -176,6 +188,7 @@ namespace Rambler.Control
             mover = GetComponent<Mover>();
             health = GetComponent<Health>();
             cover = GetComponent<CoverUser>();
+            thrower = GetComponent<GrenadeThrower>();
             morale = GetComponent<Morale>();
             tree = GetComponent<BDTree>();
             oldBrain = GetComponent<AIController>();
@@ -274,7 +287,50 @@ namespace Rambler.Control
                 nextScan = Time.time + 0.2f;
                 Look();
             }
+            if (Time.time >= nextGrenadeCheck)
+            {
+                nextGrenadeCheck = Time.time + 0.5f;
+                TryGrenade();
+            }
             UpdateWeapon();
+        }
+
+        // ---------- Grenades ----------
+
+        //Mid-throw: the tree's shoot and move calls wait (GrenadeThrower holds the body still)
+        bool Throwing => thrower != null && thrower.IsThrowing;
+
+        //Worth a grenade: the target is in cover (bullets aren't getting through) or has another enemy close by
+        void TryGrenade()
+        {
+            if (!throwsGrenades || thrower == null || !thrower.Ready || Time.time < squadNextGrenade) return;
+            if (!HasEnemy || !TargetVisible || Target == null || !SquadOrders.WeaponsFree) return;
+            Vector3 at = Target.transform.position;
+            if (!thrower.CanThrowAt(at)) return;
+            var targetCover = Target.GetComponent<CoverUser>();
+            bool worth = (targetCover != null && targetCover.InCover) || EnemiesNear(at, thrower.BlastRadius) >= 2;
+            if (!worth || SquadNear(at, thrower.BlastRadius * 1.2f)) return;
+            HoldFire();
+            Stop();
+            if (thrower.Throw(at)) squadNextGrenade = Time.time + squadGrenadeGap;
+        }
+
+        int EnemiesNear(Vector3 point, float radius)
+        {
+            int n = 0;
+            foreach (var c in candidates)
+                if (c != null && c.activeInHierarchy && IsAlive(c) && (c.transform.position - point).sqrMagnitude <= radius * radius) n++;
+            return n;
+        }
+
+        //Anyone on our side (squad, controlled character, this one) inside the blast
+        bool SquadNear(Vector3 point, float radius)
+        {
+            if ((transform.position - point).sqrMagnitude <= radius * radius) return true;
+            if (selector == null) return false;
+            foreach (var m in selector.players)
+                if (m != null && m.activeInHierarchy && IsAlive(m) && (m.transform.position - point).sqrMagnitude <= radius * radius) return true;
+            return false;
         }
 
         // ---------- Senses ----------
@@ -366,7 +422,7 @@ namespace Rambler.Control
         //Fight this target (the Fighter closes to range, aims and fires)
         public void Shoot(GameObject target)
         {
-            if (target == null || fighter == null) { HoldFire(); return; }
+            if (target == null || fighter == null || Throwing) { HoldFire(); return; }
             if (fighter.EnemyPos == target.transform) return;
             fighter.TargetCap = target.GetComponent<CapsuleCollider>();
             fighter.CombatTarget = target.GetComponent<CombatTarget>();
@@ -386,7 +442,7 @@ namespace Rambler.Control
 
         public void MoveTo(Vector3 destination, float speedFraction)
         {
-            if (!agent.enabled || !agent.isOnNavMesh) return;
+            if (!agent.enabled || !agent.isOnNavMesh || Throwing) return;
             if (NavMesh.SamplePosition(destination, out var hit, 2f, NavMesh.AllAreas)) destination = hit.position;
             agent.isStopped = false;
             agent.destination = destination;

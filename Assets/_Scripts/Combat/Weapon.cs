@@ -19,6 +19,8 @@ namespace Rambler.Combat
         public bool isRifle;        
         public bool isMelee;
         public bool isEMP;
+        [Tooltip("A hand grenade: carried in the inventory (stackable), not held. Equipping it from the inventory starts aiming a throw (GrenadeAim); GrenadeThrower spends them.")]
+        public bool isGrenade;
 
         [Tooltip("Melee only: the swing played in place of the punch (needs a MeleeEvent animation event at the moment of the hit). Empty = punch.")]
         [SerializeField] AnimationClip meleeSwing = null;

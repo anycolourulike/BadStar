@@ -30,7 +30,8 @@ namespace Rambler.Combat
         [SerializeField] Canvas prompt;         //World space button shown while the active player is in range
         [SerializeField] Button pickUpButton;
 
-        int number = 1;
+        [Tooltip("How many it gives (stackable items such as grenades; anything else gives one).")]
+        [SerializeField] int number = 1;
         int playerCollidersInside; //The player has more than one collider; hide only when all have left
 
         void OnEnable()

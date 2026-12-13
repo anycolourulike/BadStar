@@ -10,6 +10,9 @@ namespace Rambler.Combat
     public class GrenadeThrower : MonoBehaviour
     {
         [SerializeField] Grenade grenadePrefab;
+        [Tooltip("Squad members: the grenade inventory item. The count is then what's in this character's Inventory (picked up, " +
+                 "or given by a mission's loadout) and each throw spends one. Empty = the Grenades count below (guards).")]
+        [SerializeField] Weapon grenadeItem;
         [SerializeField] int grenades = 2;
         [SerializeField] float minRange = 4f;
         [SerializeField] float maxRange = 16f;
@@ -35,8 +38,34 @@ namespace Rambler.Combat
         bool hasTrigger;
         Coroutine throwing;
 
-        public int Count => grenades;
+        Rambler.Inventories.Inventory inventory;
+        bool FromInventory => grenadeItem != null && inventory != null;
+
+        public int Count
+        {
+            get
+            {
+                if (!FromInventory) return grenades;
+                int slot = inventory.FindItemSlot(grenadeItem);
+                return slot >= 0 ? inventory.GetNumberInSlot(slot) : 0;
+            }
+        }
         public bool IsThrowing => throwing != null;
+        /// <summary>Has grenades, isn't mid-throw and the cooldown is over.</summary>
+        public bool Ready => grenadePrefab != null && Count > 0 && !IsThrowing && Time.time >= readyAt;
+        /// <summary>Where the grenade will leave the hand when thrown at a point (for drawing the arc).</summary>
+        public Vector3 ReleasePoint(Vector3 target)
+        {
+            Vector3 dir = target - transform.position; dir.y = 0f;
+            dir = dir.sqrMagnitude > 0.001f ? dir.normalized : transform.forward;
+            return transform.position + Vector3.up * releaseHeight + dir * 0.3f;
+        }
+        [Tooltip("Height (m) the hand lets go at, for the aiming arc.")]
+        [SerializeField] float releaseHeight = 1.7f;
+        /// <summary>Fraction of the cooldown still to run (1 just after a throw, 0 ready).</summary>
+        public float CooldownFraction => cooldown > 0f ? Mathf.Clamp01((readyAt - Time.time) / cooldown) : 0f;
+        public float MinRange => minRange;
+        public float MaxRange => maxRange;
         public float Fuse => grenadePrefab != null ? grenadePrefab.Fuse : 1.8f;
         public float BlastRadius => grenadePrefab != null ? grenadePrefab.Radius : 4.5f;
 
@@ -47,6 +76,7 @@ namespace Rambler.Combat
             mover = GetComponent<Mover>();
             cover = GetComponent<CoverUser>();
             health = GetComponent<Health>();
+            inventory = GetComponent<Rambler.Inventories.Inventory>();
             if (anim != null)
             {
                 anims = Rambler.Anim.CharacterAnimation.For(this);
@@ -56,7 +86,7 @@ namespace Rambler.Combat
 
         public bool CanThrowAt(Vector3 point)
         {
-            if (grenadePrefab == null || grenades <= 0 || IsThrowing || Time.time < readyAt) return false;
+            if (grenadePrefab == null || Count <= 0 || IsThrowing || Time.time < readyAt) return false;
             float d = Vector3.Distance(transform.position, point);
             return d >= minRange && d <= maxRange;
         }
@@ -71,7 +101,12 @@ namespace Rambler.Combat
         //Tops the count back up and clears the cooldown (test scenes, resupply)
         public void Restock(int count)
         {
-            grenades = Mathf.Max(grenades, count);
+            if (FromInventory)
+            {
+                int have = Count;
+                if (count > have) inventory.AddToFirstEmptySlot(grenadeItem, count - have); //Stacks onto the grenades already carried
+            }
+            else grenades = Mathf.Max(grenades, count);
             readyAt = 0f;
         }
 
@@ -84,7 +119,12 @@ namespace Rambler.Combat
 
         IEnumerator ThrowRoutine(Vector3 point)
         {
-            grenades--;
+            if (FromInventory)
+            {
+                int slot = inventory.FindItemSlot(grenadeItem);
+                if (slot >= 0) inventory.RemoveFromSlot(slot, 1);
+            }
+            else grenades--;
             readyAt = Time.time + cooldown;
             if (cover != null) cover.PoseSuspended = true; //Cover poses are driven from Any State and would cut the throw short
             if (mover != null)

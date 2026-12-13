@@ -125,7 +125,7 @@ namespace Rambler.Control
                 shieldsShown = shieldsUp;
             }
 
-            if (HackAbility.IsArmed) { gesture = Gesture.None; return; } //The next tap picks a hack target instead
+            if (HackAbility.IsArmed || GrenadeAim.IsAiming) { gesture = Gesture.None; return; } //The next tap picks a hack target / drags the grenade's arc
             HandlePointer();
         }
 

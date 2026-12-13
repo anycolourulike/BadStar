@@ -28,6 +28,16 @@ namespace Rambler.Combat
 
         void Awake() => rb = GetComponent<Rigidbody>();
 
+        /// <summary>The throw from one point to land on another: launch velocity and time in the air. The aiming arc
+        /// (GrenadeAim) draws the same curve: position(t) = from + velocity t + gravity t^2 / 2.</summary>
+        public static void Flight(Vector3 from, Vector3 target, out Vector3 velocity, out float time)
+        {
+            Vector3 to = target - from;
+            float flat = new Vector2(to.x, to.z).magnitude;
+            time = Mathf.Clamp(flat / 11f, 0.55f, 1.3f);
+            velocity = to / time - 0.5f * Physics.gravity * time;
+        }
+
         //Throws it so it lands on target, from wherever it is now
         public void Launch(Vector3 target, GameObject thrower)
         {
@@ -36,10 +46,7 @@ namespace Rambler.Combat
                 var mine = GetComponent<Collider>();
                 foreach (var c in thrower.GetComponentsInChildren<Collider>()) Physics.IgnoreCollision(mine, c);
             }
-            Vector3 from = transform.position, to = target - from;
-            float flat = new Vector2(to.x, to.z).magnitude;
-            float time = Mathf.Clamp(flat / 11f, 0.55f, 1.3f);
-            Vector3 velocity = to / time - 0.5f * Physics.gravity * time;
+            Flight(transform.position, target, out Vector3 velocity, out _);
             rb.isKinematic = false;
             rb.velocity = velocity;
             rb.angularVelocity = Random.insideUnitSphere * 8f;

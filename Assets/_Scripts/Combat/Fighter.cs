@@ -458,6 +458,12 @@ namespace Rambler.Combat
         public void EquipWeapon(Weapon weapon)
         {
             if (weapon == null) return;
+            //A grenade is thrown, not held: picking it in the inventory starts aiming the throw (the gun stays in hand)
+            if (weapon.isGrenade)
+            {
+                Rambler.Control.GrenadeAim.Begin(gameObject);
+                return;
+            }
             //A medkit is used, not held: heal, spend one, and keep the current weapon in hand
             if (weapon.isMedKit == true)
             {
@@ -536,7 +542,7 @@ namespace Rambler.Combat
         public void EquipPickedUpWeapon()
         {
             //Don't set weaponConfig first: EquipWeapon files the old gun's ammo under weaponConfig's name
-            if (weaponPickedUp == null || weaponPickedUp.isMedKit) return;
+            if (weaponPickedUp == null || weaponPickedUp.isMedKit || weaponPickedUp.isGrenade) return; //Grenades go in the pack, not the hand
             EquipWeapon(weaponPickedUp);
         }
 

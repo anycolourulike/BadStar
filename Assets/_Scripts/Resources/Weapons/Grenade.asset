@@ -1,0 +1,46 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 67ac1fc26386361409ab3b23631f0673, type: 3}
+  m_Name: Grenade
+  m_EditorClassIdentifier: 
+  animatorOverride: {fileID: 0}
+  activeWeapon: {fileID: 0}
+  equippedPrefab: {fileID: 0}
+  projectile: {fileID: 0}
+  weaponTitle: grenade
+  isGrenadeLauncher: 0
+  isPistol: 0
+  isMedKit: 0
+  isRifle: 0
+  isMelee: 0
+  isEMP: 0
+  isGrenade: 1
+  meleeSwing: {fileID: 0}
+  fireInterval: 0
+  magazineSize: 0
+  maxReserve: 0
+  damage: 0
+  range: 0
+  pellets: 0
+  pelletSpread: 0
+  stunSeconds: 0
+  burstShots: {x: 0, y: 0}
+  burstPause: {x: 0, y: 0}
+  baseSpread: 0
+  kickPerShot: 0
+  itemID: a0b9996a-aeac-4df0-b28a-8e246811866a
+  displayName: Grenade
+  description: Hand grenade. Pick it in the inventory, then drag the arc to aim and
+    let go to throw.
+  icon: {fileID: 21300026, guid: c22ab2e3c2bca0c4d8f4c360da65f123, type: 3}
+  pickup: {fileID: 7979591142669461427, guid: 82aad27bb6e1adf448a6b1e4fc443ff2, type: 3}
+  stackable: 1
