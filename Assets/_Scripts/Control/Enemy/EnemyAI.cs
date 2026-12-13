@@ -38,6 +38,10 @@ namespace Rambler.Control
         [Tooltip("Notices anyone this close, whichever way it faces.")]
         [SerializeField] float closeSense = 3f;
         [SerializeField] float eyeHeight = 1.55f;
+        [Tooltip("While calm, someone sneaking (crouched, a stealth plan) is seen only this fraction of Sight Range away.")]
+        [Range(0.1f, 1f)] [SerializeField] float sneakSightFactor = 0.6f;
+        [Tooltip("Height (m) of the point it must see on someone sneaking: they keep low, so low cover hides them.")]
+        [SerializeField] float sneakTargetHeight = 0.8f;
         [Tooltip("What blocks its view (walls, doors).")]
         [SerializeField] LayerMask sightBlockers = (1 << 0) | (1 << 11);
         [Tooltip("Squadmates within this distance hear when it spots someone or gets shot.")]
@@ -305,14 +309,22 @@ namespace Rambler.Control
             //A squad member on a visitor pass isn't an intruder until the alarm goes up
             if (!SquadOrders.Alarm && Rambler.Mission.Disguise.IsDisguised(other)) return false;
             if (Distracted && !alert && dist > closeSense) return false;
-            if (dist > (alert ? combatSightRange : sightRange)) return false;
+            //Someone creeping crouched is harder to pick out, and only their head and shoulders show over low cover
+            bool sneaking = !alert && IsSneaking(other);
+            if (dist > (alert ? combatSightRange : sightRange * (sneaking ? sneakSightFactor : 1f))) return false;
             if (!alert && dist > closeSense)
             {
                 Vector3 to = other.transform.position - transform.position;
                 to.y = 0f;
                 if (Vector3.Angle(transform.forward, to) > sightAngle * 0.5f) return false;
             }
-            return HasLineOfSight(other);
+            return sneaking ? HasLineOfSight(Eye, other.transform.position + Vector3.up * sneakTargetHeight) : HasLineOfSight(other);
+        }
+
+        static bool IsSneaking(GameObject other)
+        {
+            var m = other.GetComponent<Rambler.Movement.Mover>();
+            return m != null && m.Sneaking;
         }
 
         public bool HasLineOfSight(GameObject other) => HasLineOfSight(Eye, other.transform.position + Vector3.up * 1.2f);

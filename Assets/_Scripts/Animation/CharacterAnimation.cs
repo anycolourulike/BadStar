@@ -38,6 +38,9 @@ namespace Rambler.Anim
         public abstract void SetLocomotionSet(int set);
         /// <summary>Ground speed in the clips' own scale, blended over dampTime.</summary>
         public abstract void SetForwardSpeed(float speed, float dampTime);
+        /// <summary>Sneaking (crouched idle / walk) with what's in hand (0 nothing or a blade, 1 pistol / SMG, 2 rifle / shotgun).
+        /// Returns the crouch walk's speed in the clips' own scale, or 0 if this character has no sneak clips (it walks as normal).</summary>
+        public virtual float SetSneaking(bool on, int hands) => 0f;
         /// <summary>Which aim-movement set (the gun's pack set).</summary>
         public abstract void SetAimSet(int set);
         /// <summary>Moving (or standing) while aiming: the directional aim set instead of plain locomotion.</summary>

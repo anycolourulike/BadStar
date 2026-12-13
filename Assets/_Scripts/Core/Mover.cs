@@ -88,8 +88,59 @@ namespace Rambler.Movement
             return packLocomotion ? set : 0;
         }
 
+        [Header("Sneaking")]
+        [Tooltip("Squad members creep crouched during a stealth plan (hold fire, no alarm yet): crouch-walk pace, and guards " +
+                 "spot them at shorter range (EnemyAI). Needs sneak clips in the character's animation profile (Animancer).")]
+        [SerializeField] bool sneakInStealth = true;
+        /// <summary>Creeping crouched (a stealth plan is on and this character has the clips).</summary>
+        public bool Sneaking { get; private set; }
+        float sneakSpeed;              //The crouch walk's speed in the clips' scale (0 = not sneaking)
+        float speedBeforeSneak = -1f;  //The agent speed asked for, given back when the sneaking stops
+
+        bool StealthPlan => sneakInStealth && SquadOrders.HoldFire && !SquadOrders.Alarm &&
+                            (CompareTag("Player") || CompareTag("Companion"));
+
+        //What's in hand, for the sneak walk: 0 nothing or a blade, 1 pistol / SMG, 2 rifle / shotgun
+        int SneakHands()
+        {
+            if (weaponOwner == null) weaponOwner = GetComponent<Rambler.Combat.Fighter>();
+            var w = weaponOwner != null ? weaponOwner.weaponConfig : null;
+            if (w == null || w.isMelee) return 0;
+            int set = weaponOwner.PackAnimSet;
+            if (set >= 3) return 2;
+            if (set >= 1) return 1;
+            return w.isPistol ? 1 : 2;
+        }
+
+        void UpdateSneak()
+        {
+            bool want = StealthPlan && !IsDead();
+            sneakSpeed = anims.SetSneaking(want, want ? SneakHands() : 0);
+            Sneaking = sneakSpeed > 0.01f;
+            if (navMeshAgent == null) return;
+            if (Sneaking)
+            {
+                //Creep at the crouch walk's own pace (in m/s), whatever pace the order asked for
+                float cap = sneakSpeed * GroundScale();
+                if (navMeshAgent.speed > cap + 0.01f) { speedBeforeSneak = navMeshAgent.speed; navMeshAgent.speed = cap; }
+            }
+            else if (speedBeforeSneak > 0f)
+            {
+                navMeshAgent.speed = speedBeforeSneak;
+                speedBeforeSneak = -1f;
+            }
+        }
+
+        Health health;
+        bool IsDead()
+        {
+            if (health == null) health = GetComponent<Health>();
+            return health != null && health.IsDead();
+        }
+
         Vector2 LocomotionSpeeds()
         {
+            if (Sneaking) return new Vector2(sneakSpeed, sneakSpeed);
             int pack = PackSet();
             if (pack == 1) return PackPistolWalkTop;
             if (pack == 2) return PackSmgWalkTop;
@@ -388,6 +439,7 @@ namespace Rambler.Movement
             if (animator == null) return;
             if (anims == null) anims = Rambler.Anim.CharacterAnimation.For(this);
             if (anims == null) return;
+            UpdateSneak();
             //What this character's animation set can show (the fields are also read by PackSet)
             hasLocoSpeed = anims.Has(Rambler.Anim.AnimFeature.LocoSpeed); hasLocoSet = anims.Has(Rambler.Anim.AnimFeature.LocoSet);
             hasAimParams = anims.Has(Rambler.Anim.AnimFeature.Aiming); hasAimSet = anims.Has(Rambler.Anim.AnimFeature.AimSet);

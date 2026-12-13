@@ -23,6 +23,12 @@ namespace Rambler.Anim
         public LinearMix ownRifle = new LinearMix();
         [Tooltip("Aiming without a pack gun (fists, or a single aim pose).")]
         public DirectionalMix unarmedAim = new DirectionalMix();
+        [Tooltip("Sneaking (a stealth plan): crouched idle / walk with empty hands, by ground speed.")]
+        public LinearMix sneakUnarmed = new LinearMix();
+        [Tooltip("Sneaking with a pistol or SMG.")]
+        public LinearMix sneakPistol = new LinearMix();
+        [Tooltip("Sneaking with a rifle or shotgun.")]
+        public LinearMix sneakRifle = new LinearMix();
         public bool locomotionFootIK;
         public bool aimFootIK = true;
 
@@ -95,6 +101,13 @@ namespace Rambler.Anim
         }
 
         /// <summary>The character's own walk for a guard WeaponPose (0 unarmed, 1 pistol, 2 rifle).</summary>
+        /// <summary>The sneak walk for what's in hand (0 nothing or a blade, 1 pistol / SMG, 2 rifle / shotgun). Null if none.</summary>
+        public LinearMix Sneak(int hands)
+        {
+            var m = hands == 1 && sneakPistol.IsSet ? sneakPistol : hands == 2 && sneakRifle.IsSet ? sneakRifle : sneakUnarmed;
+            return m.IsSet ? m : null;
+        }
+
         public LinearMix OwnLocomotion(int weaponPose) =>
             weaponPose == 1 && ownPistol.IsSet ? ownPistol : weaponPose == 2 && ownRifle.IsSet ? ownRifle : unarmed;
 

@@ -49,6 +49,7 @@ namespace Rambler.Anim
         bool coverPistol;
         float weaponPose;
         AnimationClip meleeSwing;
+        LinearMix sneakMix; //Sneaking: the crouched idle / walk in place of the normal locomotion
 
         //Blade cuts: which one is next, and the one playing (its hit not yet landed while swingHit >= 0)
         int swingIndex;
@@ -111,6 +112,13 @@ namespace Rambler.Anim
         public override void SetLocomotionPlayback(float playback) => locoPlayback = playback;
         public override void SetLocomotionSet(int set) => locoSet = set;
         public override void SetForwardSpeed(float speed, float dampTime) { forwardTarget = speed; forwardDamp = dampTime; }
+        public override float SetSneaking(bool on, int hands)
+        {
+            sneakMix = on && profile != null ? profile.Sneak(hands) : null;
+            if (sneakMix == null) return 0f;
+            var t = sneakMix.thresholds;
+            return t != null && t.Length > 0 ? t[t.Length - 1] : 0f;
+        }
         public override void SetAimSet(int set) => aimSet = set;
         public override void SetAiming(bool on) => aiming = on;
         public override void SetAimMove(Vector2 m, float playback) { moveTarget = m; aimPlaybackTarget = playback; }
@@ -510,6 +518,7 @@ namespace Rambler.Anim
         AnimancerState LocomotionState()
         {
             if (profile == null) return null;
+            if (sneakMix != null) return Linear(sneakMix);
             var set = locoSet > 0 ? SetFor(locoSet, false) : null;
             var mix = set != null && set.locomotion.IsSet ? set.locomotion : profile.OwnLocomotion(Mathf.RoundToInt(weaponPose));
             return Linear(mix);

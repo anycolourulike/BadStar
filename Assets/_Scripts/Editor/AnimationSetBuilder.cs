@@ -256,6 +256,24 @@ public static class AnimationSetBuilder
         };
         p.bladeSwings = System.Array.FindAll(p.bladeSwings, s => s.IsSet);
         if (p.bladeSwings.Length == 0) Debug.LogWarning("[AnimSets] no blade swing clips found");
+
+        //Sneaking (ThirdPersonCoverShooter crouch clips): crouched idle, then the crouch walk at its own forward speed
+        p.sneakUnarmed = Sneak("Crouch_Idle", "Crouch_Forward");
+        p.sneakPistol = Sneak("Pistol_Crouch_Idle_001", "Pistol_Crouch_Forward");
+        p.sneakRifle = Sneak("Rifle_Crouch_Idle", "Rifle_Crouch_Forward_002");
+    }
+
+    const string CrouchFolder = "Assets/ThirdPersonCoverShooter/Animations/";
+
+    static LinearMix Sneak(string idle, string walk)
+    {
+        var i = FbxClip(CrouchFolder + idle + ".fbx");
+        var w = FbxClip(CrouchFolder + walk + ".fbx");
+        if (i == null || w == null) return new LinearMix();
+        var clips = new[] { AnimClip.Of(i), AnimClip.Of(w) };
+        //The clip's own average root speed (Unity's figure): with it the planted foot slid 0.45 m/s, as on a normal walk;
+        //the rifle-legs measure (1.52-1.76) made it 0.66 (tested on Rambler, 13 Dec 2026)
+        return new LinearMix { clips = clips, thresholds = new[] { 0f, w.apparentSpeed } };
     }
 
     const string DrawLongClip = "Assets/_Animations/Misc/miner3@Grab Rifle From The Side.fbx";
