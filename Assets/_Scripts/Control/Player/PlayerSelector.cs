@@ -122,6 +122,14 @@ namespace Rambler.Control
             return true;
         }
 
+        //Out of the squad (e.g. sitting a mission out). Not the one being controlled: switch away first.
+        public bool RemovePlayer(GameObject character)
+        {
+            if (character == null || character == activePlayer || !players.Remove(character)) return false;
+            PlayersChanged?.Invoke();
+            return true;
+        }
+
         static bool IsRambler(GameObject c) => c.name.StartsWith("Rambler");
 
         //Take control of one of your characters; ignored if they are dead or not yours

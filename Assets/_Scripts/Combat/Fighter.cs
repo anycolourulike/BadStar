@@ -545,14 +545,15 @@ namespace Rambler.Combat
             anims.RigEquip(weaponConfig.weaponTitle);
         }
 
+        //(an equip can come before Start has found the Mover, e.g. a mission handing out loadouts)
         public void RigWeightToZero()
         {
-            mover.RigWeightToZero();
+            if (mover != null) mover.RigWeightToZero();
         }
 
         public void RigWeightToOne()
         {
-            mover.RigWeaponEquipped();
+            if (mover != null) mover.RigWeaponEquipped();
         }
 
         public bool CanAttack(GameObject combatTarget)
