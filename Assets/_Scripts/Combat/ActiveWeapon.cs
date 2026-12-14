@@ -72,6 +72,20 @@ namespace Rambler.Combat
             reloadAmmoSFX = false;
             outOfAmmoSFX = false;
             RefreshDisplays(force: true);
+            Prewarm();
+        }
+
+        //The pooled things this gun spawns, made now rather than on the first shots
+        void Prewarm()
+        {
+            if (weaponType == WeaponType.melee) return;
+            if (projectile != null)
+            {
+                Rambler.Core.Pool.Prewarm(projectile, 12);
+                Rambler.Core.Pool.Prewarm(projectile.HitEffect(), 6);
+            }
+            Rambler.Core.Pool.Prewarm(MuzzleFlash, 3);
+            Rambler.Core.Pool.Prewarm(CasingPrefab(), 10);
         }
 
         void Update()

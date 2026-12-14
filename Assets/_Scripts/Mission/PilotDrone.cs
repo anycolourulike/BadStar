@@ -124,7 +124,7 @@ namespace Rambler.Mission
             }
             foreach (var guard in FindObjectsOfType<EnemyAI>())
                 if (!guard.IsDead && Vector3.Distance(guard.transform.position, at) <= noiseRadius) guard.HearOf(at);
-            if (blastFX != null) Instantiate(blastFX, at, Quaternion.identity);
+            if (blastFX != null) Rambler.Core.Pool.Spawn(blastFX, at, Quaternion.identity, null, 0f, 4);
             Debug.Log("[Drone] detonated");
             ReturnControl();
             Destroy(gameObject);

@@ -89,6 +89,31 @@ namespace Rambler.Core
         DeathScreen
     }
 
+    //One-shot sounds play on pooled AudioSources (each used to be a new GameObject, most never removed)
+    static GameObject oneShotTemplate;
+    const int MaxOneShots = 32; //Most playing at once; the oldest is cut off past this
+
+    static void PlayOneShot(AudioClip clip, Vector3 position, float spatialBlend)
+    {
+        if (clip == null) return;
+        if (oneShotTemplate == null)
+        {
+            oneShotTemplate = new GameObject("OneShotSFX");
+            oneShotTemplate.hideFlags = HideFlags.HideAndDontSave; //A template only: never in a scene, kept across loads
+            oneShotTemplate.SetActive(false);
+            var t = oneShotTemplate.AddComponent<AudioSource>();
+            t.playOnAwake = false;
+            t.maxDistance = 100f;
+            t.rolloffMode = AudioRolloffMode.Linear;
+            t.dopplerLevel = 0f;
+        }
+        var go = Pool.Spawn(oneShotTemplate, position, Quaternion.identity, null, clip.length + 0.1f, MaxOneShots);
+        var source = go.GetComponent<AudioSource>();
+        source.clip = clip;
+        source.spatialBlend = spatialBlend;
+        source.Play();
+    }
+
     public static void PlayAmbientSound(AmbientSound ambientSFX)
     {
         GameObject soundGameObject = new GameObject("AmbientSFX"); 
@@ -115,16 +140,7 @@ namespace Rambler.Core
 
     public static void PlayRockerSound(RockerSound rockerSFX, Vector3 position)
     {
-        GameObject soundGameObject = new GameObject("RockerSFX");
-        soundGameObject.transform.position = position;
-        AudioSource rockeraudioSource = soundGameObject.AddComponent<AudioSource>();
-        rockeraudioSource.clip = GetRockerClip(rockerSFX);
-        rockeraudioSource.maxDistance = 100f;
-        rockeraudioSource.spatialBlend = 1f;
-        rockeraudioSource.rolloffMode = AudioRolloffMode.Linear;
-        rockeraudioSource.dopplerLevel = 0f;
-        rockeraudioSource.Play();
-        UnityEngine.Object.Destroy(rockeraudioSource, 5f);
+        PlayOneShot(GetRockerClip(rockerSFX), position, 1f);
     }
 
     private static AudioClip GetRockerClip(RockerSound rockerSound)
@@ -142,16 +158,7 @@ namespace Rambler.Core
 
         public static void PlayTimbertoesSound(TimbertoesSound timbertoesSFX, Vector3 position)
         {
-            GameObject soundGameObject = new GameObject("TimbertoesSFX");
-            soundGameObject.transform.position = position;
-            AudioSource timbertoesaudioSource = soundGameObject.AddComponent<AudioSource>();
-            timbertoesaudioSource.clip = GetTimbertoesClip(timbertoesSFX);
-            timbertoesaudioSource.maxDistance = 100f;
-            timbertoesaudioSource.spatialBlend = 1f;
-            timbertoesaudioSource.rolloffMode = AudioRolloffMode.Linear;
-            timbertoesaudioSource.dopplerLevel = 0f;
-            timbertoesaudioSource.Play();
-            UnityEngine.Object.Destroy(timbertoesaudioSource, 5f);
+            PlayOneShot(GetTimbertoesClip(timbertoesSFX), position, 1f);
         }
 
         private static AudioClip GetTimbertoesClip(TimbertoesSound timbertoesSound)
@@ -170,16 +177,7 @@ namespace Rambler.Core
 
         public static void PlayWeaponSound(WeaponSound weaponSFX, Vector3 position)
     {
-        GameObject soundGameObject = new GameObject("WeaponSFX");
-        soundGameObject.transform.position = position;
-        AudioSource weaponAudioSource = soundGameObject.AddComponent<AudioSource>();
-        weaponAudioSource.clip = GetWeaponClip(weaponSFX);
-        weaponAudioSource.maxDistance = 100f;
-        weaponAudioSource.spatialBlend = 1f;
-        weaponAudioSource.rolloffMode = AudioRolloffMode.Linear;
-        weaponAudioSource.dopplerLevel = 0f;        
-        weaponAudioSource.Play();
-        UnityEngine.Object.Destroy(weaponAudioSource, 0.5f);       
+        PlayOneShot(GetWeaponClip(weaponSFX), position, 1f);
     }  
 
     private static AudioClip GetWeaponClip(WeaponSound weaponSound)
@@ -197,15 +195,7 @@ namespace Rambler.Core
 
     public static void PlayEnvironmentSound(EnvironmentSound environmentSFX, Vector3 position)
     {
-        GameObject soundGameObject = new GameObject("EnvironmentSFX");
-        soundGameObject.transform.position = position;
-        AudioSource audioSource = soundGameObject.AddComponent<AudioSource>();
-        audioSource.clip = GetEnvironmentClip(environmentSFX);
-        audioSource.maxDistance = 100f;
-        audioSource.spatialBlend = 0.5f;
-        audioSource.rolloffMode = AudioRolloffMode.Linear;
-        audioSource.dopplerLevel = 0f;        
-        audioSource.Play();
+        PlayOneShot(GetEnvironmentClip(environmentSFX), position, 0.5f);
     } 
 
     private static AudioClip GetEnvironmentClip(EnvironmentSound environmentSound)
@@ -223,15 +213,7 @@ namespace Rambler.Core
 
      public static void PlayHumanSound(HumanSound humanSound, Vector3 position)
     {
-        GameObject soundGameObject = new GameObject("HumanSound");
-        soundGameObject.transform.position = position;
-        AudioSource audioSource = soundGameObject.AddComponent<AudioSource>();
-        audioSource.clip = GetHumanClip(humanSound);
-        audioSource.maxDistance = 100f;
-        audioSource.spatialBlend = 1f;
-        audioSource.rolloffMode = AudioRolloffMode.Linear;
-        audioSource.dopplerLevel = 0f;        
-        audioSource.Play();
+        PlayOneShot(GetHumanClip(humanSound), position, 1f);
     } 
 
     private static AudioClip GetHumanClip(HumanSound humanSound)

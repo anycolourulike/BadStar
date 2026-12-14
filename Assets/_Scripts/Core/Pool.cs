@@ -61,8 +61,10 @@ namespace Rambler.Core
             if (p == null)
             {
                 var go = Object.Instantiate(prefab, position, rotation, parent != null ? parent : r);
+                go.hideFlags = HideFlags.None;            //A hidden template's copies are ordinary scene objects
                 p = go.AddComponent<PooledObject>();
                 p.Init(prefab);
+                if (!go.activeSelf) go.SetActive(true);   //From a template kept switched off
             }
             else
             {
@@ -75,6 +77,30 @@ namespace Rambler.Core
             p.node = live.AddLast(p);
             p.Spawned(lifetime);
             return p.gameObject;
+        }
+
+        /// <summary>Makes sure at least this many copies of the prefab are ready in the pool (idle or out), creating the
+        /// rest now: call when a weapon or thrower is set up, so the first shot doesn't pay for Instantiate.</summary>
+        public static void Prewarm(GameObject prefab, int count)
+        {
+            if (prefab == null || count <= 0) return;
+            var r = Root;
+            if (!idle.TryGetValue(prefab, out var stack)) { stack = new Stack<PooledObject>(); idle[prefab] = stack; }
+            int have = stack.Count + (active.TryGetValue(prefab, out var live) ? live.Count : 0);
+            for (int i = have; i < count; i++)
+            {
+                var go = Object.Instantiate(prefab, r);
+                go.hideFlags = HideFlags.None;
+                var p = go.AddComponent<PooledObject>();
+                p.Init(prefab);
+                go.SetActive(false);
+                stack.Push(p);
+            }
+        }
+
+        public static void Prewarm(Component prefab, int count)
+        {
+            if (prefab != null) Prewarm(prefab.gameObject, count);
         }
 
         public static void Despawn(GameObject go)

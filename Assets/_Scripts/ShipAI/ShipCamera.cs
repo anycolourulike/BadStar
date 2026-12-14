@@ -64,7 +64,7 @@ namespace Rambler.Ship
             sensor.SetOnline(false);
             if (intactModel != null) intactModel.SetActive(false);
             if (brokenModel != null) brokenModel.SetActive(true);
-            if (destroyFX != null) Instantiate(destroyFX, transform.position, Quaternion.identity);
+            if (destroyFX != null) Rambler.Core.Pool.Spawn(destroyFX, transform.position, Quaternion.identity, null, 0f, 6);
             //Removing the target stops anyone still shooting at it
             if (hitbox != null) Destroy(hitbox.gameObject);
 

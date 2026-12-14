@@ -826,7 +826,7 @@ namespace Rambler.Combat
 
         void MeleeEvent()
         {
-            if (punchImpact != null) Instantiate(punchImpact, handTransform.position, handTransform.rotation); //The effect is optional; the hit must still land
+            if (punchImpact != null) Rambler.Core.Pool.Spawn(punchImpact, handTransform.position, handTransform.rotation, null, 0f, 6); //The effect is optional; the hit must still land
             AudioManager.PlayHumanSound(AudioManager.HumanSound.Hit2, this.transform.position);
             float hit = weaponConfig != null && weaponConfig.isMelee && weaponConfig.Damage > 0f ? weaponConfig.Damage : 50f; //A blade hits harder than a fist
             if (targetHealth != null) targetHealth.TakeDamage(hit);

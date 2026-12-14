@@ -84,6 +84,16 @@ namespace Rambler.Combat
             }
         }
 
+        void Start()
+        {
+            //Ready in the pool before the first throw
+            if (grenadePrefab != null)
+            {
+                Rambler.Core.Pool.Prewarm(grenadePrefab, 2);
+                Rambler.Core.Pool.Prewarm(grenadePrefab.ExplosionFX, 2);
+            }
+        }
+
         public bool CanThrowAt(Vector3 point)
         {
             if (grenadePrefab == null || Count <= 0 || IsThrowing || Time.time < readyAt) return false;
@@ -146,7 +156,7 @@ namespace Rambler.Combat
             {
                 Transform hand = anim != null && anim.isHuman ? anim.GetBoneTransform(HumanBodyBones.RightHand) : null;
                 Vector3 from = hand != null ? hand.position : transform.position + Vector3.up * 1.6f + transform.forward * 0.4f;
-                var grenade = Instantiate(grenadePrefab, from, Quaternion.identity);
+                var grenade = Rambler.Core.Pool.Spawn(grenadePrefab, from, Quaternion.identity);
                 grenade.Launch(point, gameObject);
             }
             float ready = Time.time + recovery;

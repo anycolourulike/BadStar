@@ -8,7 +8,7 @@ namespace Rambler.Combat
     //The blast hurts everyone in its radius that it can reach (walls shelter), cover doesn't help,
     //and damage falls off towards the edge.
     [RequireComponent(typeof(Rigidbody))]
-    public class Grenade : MonoBehaviour
+    public class Grenade : MonoBehaviour, Rambler.Core.IPoolable
     {
         [SerializeField] float fuse = 1.8f;
         [SerializeField] float radius = 4.5f;
@@ -26,7 +26,26 @@ namespace Rambler.Combat
         public float Fuse => fuse;
         public float Radius => radius;
 
-        void Awake() => rb = GetComponent<Rigidbody>();
+        bool startKinematic;
+
+        void Awake()
+        {
+            rb = GetComponent<Rigidbody>();
+            startKinematic = rb.isKinematic;
+        }
+
+        //Pooled: each throw starts as a fresh grenade
+        public void OnSpawned()
+        {
+            exploded = false;
+            explodeAt = float.MaxValue;
+            rb.isKinematic = startKinematic;
+        }
+
+        public void OnDespawned() { }
+
+        /// <summary>The blast effect (for the thrower to pre-warm).</summary>
+        public GameObject ExplosionFX => explosionFX;
 
         /// <summary>The throw from one point to land on another: launch velocity and time in the air. The aiming arc
         /// (GrenadeAim) draws the same curve: position(t) = from + velocity t + gravity t^2 / 2.</summary>
@@ -62,7 +81,7 @@ namespace Rambler.Combat
         {
             exploded = true;
             Vector3 centre = transform.position + Vector3.up * 0.3f;
-            if (explosionFX != null) Instantiate(explosionFX, transform.position, Quaternion.identity);
+            if (explosionFX != null) Rambler.Core.Pool.Spawn(explosionFX, transform.position, Quaternion.identity, null, 0f, 10);
 
             var hurt = new HashSet<Health>();
             foreach (var col in Physics.OverlapSphere(centre, radius, ~0, QueryTriggerInteraction.Ignore))
@@ -79,7 +98,7 @@ namespace Rambler.Combat
                 var door = col.GetComponentInParent<Rambler.Ship.ShipDoorDamage>();
                 if (door != null && col.GetComponent<Rambler.Ship.ShipDoorHitbox>() != null) door.TakeDamage(damage * 0.5f);
             }
-            Destroy(gameObject);
+            Rambler.Core.Pool.Despawn(gameObject); //Back to the pool (its colliders' ignore list goes with it)
         }
 
         void OnDrawGizmosSelected()

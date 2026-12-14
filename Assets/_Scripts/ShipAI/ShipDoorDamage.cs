@@ -91,7 +91,7 @@ namespace Rambler.Ship
             SetState(DamageState.Destroyed);
             door.Break();
             UpdateHitbox(door.State);
-            if (destroyFX != null) Instantiate(destroyFX, transform.position, Quaternion.identity);
+            if (destroyFX != null) Rambler.Core.Pool.Spawn(destroyFX, transform.position, Quaternion.identity, null, 0f, 6);
 
             var room = ShipRoom.At(transform.position);
             Debug.Log("[ShipAI] Door destroyed: " + name);

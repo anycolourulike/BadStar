@@ -37,7 +37,7 @@ public class Boulder : MonoBehaviour
 
     void InstantiateLandFX(Vector3 FXPoint)
     {
-        Instantiate(landFx, FXPoint, Quaternion.identity);
+        Rambler.Core.Pool.Spawn(landFx, FXPoint, Quaternion.identity, null, 0f, 6);
     }
     
     public void DestroyThisObj()
