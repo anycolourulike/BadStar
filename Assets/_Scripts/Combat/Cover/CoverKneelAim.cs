@@ -36,6 +36,9 @@ namespace Rambler.Combat
         [Tooltip("How the left elbow bends while the left hand is pulled onto the gun. Animation keeps the clip's elbow; " +
                  "Arm picks the most natural, relaxed bend (use it where the clip's elbow flips up, e.g. Hayes).")]
         [SerializeField] IKSolverLimb.BendModifier leftElbowBend = IKSolverLimb.BendModifier.Animation;
+        [Tooltip("The same for the right elbow while the pistol carry lowers the right hand. Arm where the clip's elbow stays " +
+                 "up above the shoulder (e.g. Pervis).")]
+        [SerializeField] IKSolverLimb.BendModifier rightElbowBend = IKSolverLimb.BendModifier.Animation;
 
         [Header("Leaning out round tall cover (pistol)")]
         [Tooltip("Degrees the spine tilts sideways when CoverUser leans the character out round the edge of tall cover.")]
@@ -186,7 +189,7 @@ namespace Rambler.Combat
             {
                 rightArm.SetChain(ra, rf, rh, transform);
                 rightArm.goal = AvatarIKGoal.RightHand;
-                rightArm.bendModifier = IKSolverLimb.BendModifier.Animation;
+                rightArm.bendModifier = rightElbowBend; //Usually the clip's elbow
             }
             anims = Rambler.Anim.CharacterAnimation.For(this);
             if (anims == null) { enabled = false; return; }
