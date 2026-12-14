@@ -266,6 +266,13 @@ namespace Rambler.Attributes // Add Player & Companion Death SFX
                 t += dt;
                 yield return null;
             }
+            //A body is done with the NavMesh: switch its agent off so the living don't steer around it (avoidance)
+            //and nothing mistakes it for someone still moving. After the push, which slides the body along the agent.
+            if (navAgent != null && navAgent.enabled)
+            {
+                if (navAgent.isOnNavMesh) { navAgent.isStopped = true; navAgent.ResetPath(); }
+                navAgent.enabled = false;
+            }
         }
 
         public void CheckTag(GameObject obj)
