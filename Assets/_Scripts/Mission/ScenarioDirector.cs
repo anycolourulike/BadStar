@@ -379,6 +379,13 @@ namespace Rambler.Mission
             Debug.Log("[Scenario] " + title + " passed in " + Elapsed.ToString("0") + " s, " + stars + " star(s)");
         }
 
+        /// <summary>Ends it as failed from outside (e.g. the VIP got away). Ignored once it's over.</summary>
+        public void FailMission(string why)
+        {
+            if (passed || failed) return;
+            Fail(why);
+        }
+
         void Fail(string why)
         {
             failed = true;

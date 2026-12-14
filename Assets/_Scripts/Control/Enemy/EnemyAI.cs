@@ -110,6 +110,8 @@ namespace Rambler.Control
         float nextScan;
         float maxHealth;
         bool engaged; //Has fought (or been alerted) since it last calmed down
+        /// <summary>Has fought, or been alerted, since it last calmed down.</summary>
+        public bool Engaged => engaged;
 
         public GameObject Target { get; private set; }
         public bool TargetVisible { get; private set; }

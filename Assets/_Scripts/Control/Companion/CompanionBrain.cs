@@ -50,6 +50,9 @@ namespace Rambler.Control
         [SerializeField] bool throwsGrenades = true;
         [Tooltip("Seconds between grenades from the whole squad, so they don't all throw at once.")]
         [SerializeField] float squadGrenadeGap = 8f;
+        [Tooltip("In a quiet moment, walks over to a grenade pickup this close (metres, reachable on foot) and takes it.")]
+        [SerializeField] bool fetchGrenades = true;
+        [SerializeField] float fetchRadius = 8f;
         static float squadNextGrenade;
         //Editor play mode can skip the domain reload (Time.time starts again from 0)
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
@@ -222,6 +225,7 @@ namespace Rambler.Control
         void OnDisable()
         {
             PlayerSelector.OnPlayerObjectChanged -= OnLeaderChanged;
+            if (fetching != null) EndFetch();
             StopTree();
         }
 
@@ -231,6 +235,7 @@ namespace Rambler.Control
             if (IsControlled)
             {
                 ClearOrder(); //The player drives it now; an old order shouldn't resume when control moves on
+                if (fetching != null) EndFetch();
                 StopTree();
                 Target = null;
                 TargetVisible = false;
@@ -278,21 +283,95 @@ namespace Rambler.Control
             }
             //At the spot it was sent to (even if a fight broke out on the way): it holds there now
             if (Order == SquadOrder.Move && (transform.position - OrderPosition).sqrMagnitude < 1.44f) Order = SquadOrder.Hold;
-            //The tree can end on its own (e.g. a task fails out); a living companion always restarts it
-            if (treeRunning && tree != null && !tree.IsRunning()) treeRunning = false;
-            if (!treeRunning) StartTree(); //e.g. the tree wasn't ready the first time
 
             if (Time.time >= nextScan)
             {
                 nextScan = Time.time + 0.2f;
                 Look();
             }
+
+            //Fetching a grenade pickup: the tree waits until it's in hand (or the chance has gone)
+            if (fetching != null || Time.time >= nextFetchCheck)
+            {
+                if (fetching == null) nextFetchCheck = Time.time + 1f;
+                if (UpdateFetch()) { UpdateWeapon(); return; }
+            }
+
+            //The tree can end on its own (e.g. a task fails out); a living companion always restarts it
+            if (treeRunning && tree != null && !tree.IsRunning()) treeRunning = false;
+            if (!treeRunning) StartTree(); //e.g. the tree wasn't ready the first time
             if (Time.time >= nextGrenadeCheck)
             {
                 nextGrenadeCheck = Time.time + 0.5f;
                 TryGrenade();
             }
             UpdateWeapon();
+        }
+
+        // ---------- Picking up grenades ----------
+
+        //A grenade pickup it's walking to; claimed so two companions don't go for the same one
+        WeaponPickUp fetching;
+        float fetchGiveUpAt, nextFetchCheck;
+        static readonly HashSet<WeaponPickUp> claimed = new HashSet<WeaponPickUp>();
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void ResetClaims() => claimed.Clear();
+
+        //Quiet moments only: no fight, not posted at a station, not holding still for a plan, has a thrower to use them
+        bool FreeToFetch =>
+            fetchGrenades && thrower != null && !HasEnemy && !AtStation && !SquadOrders.HoldPosition && !Throwing &&
+            agent.enabled && agent.isOnNavMesh;
+
+        //True while fetching (the caller skips the tree)
+        bool UpdateFetch()
+        {
+            if (fetching == null)
+            {
+                if (!FreeToFetch) return false;
+                fetching = NearestGrenadePickup();
+                if (fetching == null) return false;
+                claimed.Add(fetching);
+                fetchGiveUpAt = Time.time + 10f;
+                if (treeRunning && tree != null) { tree.StopBehavior(); treeRunning = false; }
+                MoveTo(fetching.transform.position, 0.45f);
+                return true;
+            }
+            //Called away (a fight, an order), it went, or it's taking too long
+            if (!FreeToFetch || !fetching.gameObject.activeInHierarchy || Time.time > fetchGiveUpAt) { EndFetch(); return false; }
+            Vector3 d = fetching.transform.position - transform.position; d.y = 0f;
+            if (d.magnitude <= 1.2f)
+            {
+                if (fetching.TakeBy(gameObject)) Debug.Log("[Companion] " + name + " picked up grenades (" + thrower.Count + ")");
+                EndFetch();
+                return false;
+            }
+            if (!agent.pathPending && (!agent.hasPath || agent.isStopped)) MoveTo(fetching.transform.position, 0.45f);
+            return true;
+        }
+
+        void EndFetch()
+        {
+            if (fetching != null) claimed.Remove(fetching);
+            fetching = null;
+            Stop();
+        }
+
+        WeaponPickUp NearestGrenadePickup()
+        {
+            WeaponPickUp best = null;
+            float bestD = fetchRadius;
+            foreach (var p in FindObjectsOfType<WeaponPickUp>())
+            {
+                var item = p.GetItem();
+                if (item == null || !item.isGrenade || claimed.Contains(p)) continue;
+                float d = Vector3.Distance(transform.position, p.transform.position);
+                if (d > bestD) continue;
+                //Reachable on foot, not just close as the crow flies
+                var path = new NavMeshPath();
+                if (!agent.CalculatePath(p.transform.position, path) || path.status != NavMeshPathStatus.PathComplete) continue;
+                best = p; bestD = d;
+            }
+            return best;
         }
 
         // ---------- Grenades ----------

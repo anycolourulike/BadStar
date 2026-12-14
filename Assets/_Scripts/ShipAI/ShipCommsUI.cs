@@ -32,7 +32,7 @@ namespace Rambler.Ship
         ScrollRect scroll;
         RectTransform scrollRect;
         GameObject remoteRow;
-        readonly Button[] remoteButtons = new Button[3];
+        readonly Button[] remoteButtons = new Button[Rambler.Crew.Battle.BridgeTabs.Tabs.Length];
         TextMeshProUGUI remoteNote;
         bool dirty = true;
         const float RemoteRowHeight = 150f;
@@ -230,8 +230,9 @@ namespace Rambler.Ship
             {
                 var tab = tabs[i];
                 var brt = NewRect(tab.ToString(), row);
-                brt.anchorMin = new Vector2(i / 3f, 0f); brt.anchorMax = new Vector2((i + 1) / 3f, 0f); brt.pivot = new Vector2(0.5f, 0f);
-                brt.offsetMin = new Vector2(i == 0 ? 0f : 8f, 0f); brt.offsetMax = new Vector2(i == 2 ? 0f : -8f, 90f);
+                float n = tabs.Length;
+                brt.anchorMin = new Vector2(i / n, 0f); brt.anchorMax = new Vector2((i + 1) / n, 0f); brt.pivot = new Vector2(0.5f, 0f);
+                brt.offsetMin = new Vector2(i == 0 ? 0f : 8f, 0f); brt.offsetMax = new Vector2(i == tabs.Length - 1 ? 0f : -8f, 90f);
                 var img = brt.gameObject.AddComponent<Image>();
                 img.color = Rambler.Crew.Battle.BridgeTabs.ColorFor(tab);
                 var btn = brt.gameObject.AddComponent<Button>();

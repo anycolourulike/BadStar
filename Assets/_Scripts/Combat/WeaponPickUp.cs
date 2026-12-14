@@ -131,6 +131,18 @@ namespace Rambler.Combat
             }
         }
 
+        //Taken by any character (a companion fetching grenades): into their own inventory, nothing equipped.
+        //Returns false if there's no room or the pickup is already gone.
+        public bool TakeBy(GameObject who)
+        {
+            if (who == null || !gameObject.activeInHierarchy || weaponConfig == null) return false;
+            var inv = who.GetComponent<Inventory>();
+            if (inv == null || !inv.AddToFirstEmptySlot(weaponConfig, number)) return false;
+            ShowPrompt(false);
+            gameObject.SetActive(false);
+            return true;
+        }
+
         void UpdatePlayer(GameObject newPlayer)
         {
             activePlayer = newPlayer;
