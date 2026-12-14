@@ -17,6 +17,9 @@ MonoBehaviour:
   - {fileID: 11400000, guid: e4a4277b9ab6d6745adc53253964ec39, type: 2}
   - {fileID: 11400000, guid: 29b022168180fb746b663d5ff28f0ff6, type: 2}
   - {fileID: 11400000, guid: aab779a102bf17642addced5fbd4a677, type: 2}
+  - {fileID: 11400000, guid: d131e67cca59a72479d4fb1610a753af, type: 2}
+  - {fileID: 11400000, guid: 5be0336a0cce45e48bf97ea841dffc2b, type: 2}
+  - {fileID: 11400000, guid: 2eb6ef0e0170813469be08b0abac6035, type: 2}
   namedChance: 0.35
   templates: []
   feePerSkillPoint: 25
