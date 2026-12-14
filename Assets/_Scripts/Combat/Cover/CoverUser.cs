@@ -25,6 +25,12 @@ namespace Rambler.Combat
         [Tooltip("Tall cover: to shoot, side-step out past the wall's open edge and fire standing (the normal aim), instead of " +
                  "leaning the gun out round the edge. Hides facing the wall as usual.")]
         [SerializeField] bool stepOutToShoot = false;
+        [Tooltip("Tall cover with a pistol: to shoot, stand at the wall's open edge on the standing aim and lean the upper body " +
+                 "out round it (CoverKneelAim tilts the spine), instead of stepping out or the pack's lean clips. Takes over " +
+                 "from stepOutToShoot for pistols.")]
+        [SerializeField] bool leanOutToShoot = true;
+        [Tooltip("Leaning out: how far (m) the muzzle reaches past the edge. The stand spot is adjusted until it does.")]
+        [SerializeField] float leanMuzzleClear = 0.2f;
         [Tooltip("With stepOutToShoot: how far past the open edge the body stands to shoot.")]
         [SerializeField] float stepOutPastEdge = 0.45f;
         [Tooltip("Wall-facing tall cover (TacticalMoves pistol / SMG): how far sideways the lean-out clip carries the gun " +
@@ -113,6 +119,12 @@ namespace Rambler.Combat
         //onto the target (Fighter leaves the facing alone; CoverKneelAim's IK brings the gun onto it)
         public bool LeanAiming { get; private set; }
         bool ownCornerClips; //Tall cover, target outside the lean cone: step out and turn using our own corner clips
+        CoverKneelAim kneelAim;
+        float leanStand;          //Leaning out: where the root stands, along the wall from its open edge (negative: behind it)
+        float leanExtra;          //...and how much further the muzzle must reach at this cover for the gun to clear its corner
+        CoverPoint leanStandFor;  //...worked out for this cover
+        /// <summary>Shooting from tall cover by leaning the upper body out round the edge (on the standing aim).</summary>
+        public bool LeaningOut { get; private set; }
 
         void Awake()
         {
@@ -123,6 +135,7 @@ namespace Rambler.Combat
             if (CompareTag("Enemy")) seekCover = true;
             anims = Rambler.Anim.CharacterAnimation.For(this);
             hasLowFire = anims != null && anims.Has(Rambler.Anim.AnimFeature.CoverLowFire);
+            kneelAim = GetComponent<CoverKneelAim>();
         }
 
         void OnDisable() => Leave();
@@ -198,13 +211,20 @@ namespace Rambler.Combat
             int set = fighter != null ? fighter.PackAnimSet : 0;
             bool leanClips = set > 0 && set < 4;           //TacticalMoves pistol / SMG / shotgun lean round the edge
             bool wallFacing = !low && set > 0;             //...and the rifle set hides facing the wall too
-            bool sideStep = !low && (stepOutToShoot || set == 4); //Steps clear of the wall to fire, on the ordinary aim (rifles have no lean clips)
-            LeanAiming = wallFacing && leanClips && shooting && !sideStep && InLeanCone(current, fighter.EnemyPos.position);
-            ownCornerClips = !low && shooting && !LeanAiming && !sideStep;
+            //Pistol: stands at the edge on the ordinary aim and leans the upper body out round it
+            bool procLean = !low && shooting && leanOutToShoot && kneelAim != null && fighter.weaponConfig != null &&
+                            fighter.weaponConfig.isPistol && current.OpenEdge > 0f;
+            bool sideStep = !low && !procLean && (stepOutToShoot || set == 4); //Steps clear of the wall to fire, on the ordinary aim (rifles have no lean clips)
+            bool standingShot = sideStep || procLean;
+            LeanAiming = wallFacing && leanClips && shooting && !standingShot && InLeanCone(current, fighter.EnemyPos.position);
+            ownCornerClips = !low && shooting && !LeanAiming && !standingShot;
+            LeaningOut = procLean;
+            if (kneelAim != null) kneelAim.SetLean(procLean && !repositioning ? OpenSide(current) : Vector3.zero);
             if (!low)
             {
                 //Wall-facing: one spot for hiding and leaning out. Otherwise step out past the edge to shoot.
                 if (wallFacing && (!shooting || LeanAiming)) spot += OpenSide(current) * LeanOffset(current, fighter.PackAnimSet);
+                else if (procLean) spot += OpenSide(current) * (current.OpenEdge + LeanStand());
                 else if (shooting && sideStep)
                 {
                     float edge = current.OpenEdge; //0: no wall found, -1: wall runs on past 1.5 m
@@ -228,7 +248,7 @@ namespace Rambler.Combat
                     repositionTarget = spot;
                 }
                 repositioning = true;
-                if (mover != null) mover.StepOutPace = shooting && sideStep;
+                if (mover != null) mover.StepOutPace = shooting && standingShot;
                 if (!shooting || LeanAiming)
                 {
                     var walkFace = Quaternion.LookRotation(Flat(low || wallFacing ? current.Facing : -current.Facing));
@@ -266,7 +286,7 @@ namespace Rambler.Combat
             if (hasLowFire) anims.SetCoverLowFire(kneelFire);
             SetParams(low && !shooting,
                       !low && !shooting && left, !low && !shooting && !left,
-                      !low && shooting && !sideStep && left, !low && shooting && !sideStep && !left);
+                      !low && shooting && !standingShot && left, !low && shooting && !standingShot && !left);
         }
 
         //Hide for one of the hide times, fire for burstTime, repeat. Returns true while it should be out firing.
@@ -379,6 +399,8 @@ namespace Rambler.Combat
             exposed = false;
             phaseEnds = 0f;
             LeanAiming = false;
+            LeaningOut = false;
+            if (kneelAim != null) kneelAim.SetLean(Vector3.zero);
             ownCornerClips = false;
             repositioning = false;
             SetParams(false, false, false, false, false);
@@ -401,6 +423,24 @@ namespace Rambler.Combat
             if (edge <= 0f || set == 4) return 0f; //No edge found (or no wall), or the rifle (it steps out instead): from the point itself
             float reach = set == 3 ? leanReachShotgun : set == 2 ? leanReach.y : leanReach.x;
             return Mathf.Clamp(edge + leanClearance - reach, 0f, stepOut);
+        }
+
+        //Leaning out: where along the wall to stand, from the open edge. Starts just behind it, then (once fully leaned)
+        //creeps until the muzzle reaches leanMuzzleClear past the edge: each character's reach and each edge differ.
+        float LeanStand()
+        {
+            if (leanStandFor != current) { leanStandFor = current; leanStand = -0.1f; leanExtra = 0f; }
+            var muzzle = fighter.activeWeapon != null ? fighter.activeWeapon.MuzPos() : null;
+            if (muzzle != null && !repositioning && kneelAim.Leaning)
+            {
+                //Still clipping the wall's corner (close to the wall, short reach): reach further out, and keep that here
+                if (!fighter.GunClear(muzzle.position)) leanExtra = Mathf.Min(0.35f, leanExtra + 0.4f * Time.deltaTime);
+                Vector3 side = OpenSide(current);
+                float past = Vector3.Dot(muzzle.position - (current.transform.position + side * current.OpenEdge), side);
+                float want = leanMuzzleClear + leanExtra;
+                leanStand = Mathf.Clamp(leanStand + (want - past) * Mathf.Min(1f, 3f * Time.deltaTime), -0.6f, stepOutPastEdge);
+            }
+            return leanStand;
         }
 
         //Can a character facing this tall cover's wall lean out past its open edge and reach the target?

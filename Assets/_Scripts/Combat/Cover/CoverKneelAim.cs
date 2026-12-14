@@ -37,6 +37,14 @@ namespace Rambler.Combat
                  "Arm picks the most natural, relaxed bend (use it where the clip's elbow flips up, e.g. Hayes).")]
         [SerializeField] IKSolverLimb.BendModifier leftElbowBend = IKSolverLimb.BendModifier.Animation;
 
+        [Header("Leaning out round tall cover (pistol)")]
+        [Tooltip("Degrees the spine tilts sideways when CoverUser leans the character out round the edge of tall cover.")]
+        [SerializeField] float leanAngle = 24f;
+        [Tooltip("Share of the tilt the head takes back, so it stays nearer upright.")]
+        [Range(0f, 1f)] [SerializeField] float leanHeadLevel = 0.5f;
+        [Tooltip("Seconds to lean out or back in.")]
+        [SerializeField] float leanBlend = 0.25f;
+
         [Header("Pistol carry (walking, not aiming)")]
         [Tooltip("Lower the pistol while just walking or standing (locomotion, not aiming): the pack clips hold it up by the face.")]
         [SerializeField] bool lowerPistolCarry = true;
@@ -84,12 +92,27 @@ namespace Rambler.Combat
         float holdWeight, aimWeight, handWeight;
         int[] fireHashes;
         bool firing, packClip;
+        Transform[] spine; //Spine to upper chest
+        Transform head;
+        Vector3 leanWant, leanDir; //Which way to lean (zero: upright), and the last way it leaned (to straighten up from)
+        float leanWeight;
 
         //The gun's barrel and up in its own rotation frame, worked out once per gun
         ActiveWeapon gunFor;
         Vector3 barrelLocal = Vector3.forward, upLocal = Vector3.up;
         Transform lhMarker;
         ActiveWeapon fitted; //The gun last fitted into the hand
+
+        /// <summary>CoverUser: lean the upper body out this way (flat world direction) each frame; zero to stand upright.</summary>
+        public void SetLean(Vector3 dir)
+        {
+            dir.y = 0f;
+            leanWant = dir.sqrMagnitude > 0.0001f ? dir.normalized : Vector3.zero;
+        }
+        /// <summary>Fully leaned out.</summary>
+        public bool Leaning => enabled && leanWeight > 0.95f;
+        /// <summary>The top of the leaning spine (where a shot round the edge comes from).</summary>
+        public Vector3 LeanChest => spine != null && spine.Length > 0 ? spine[spine.Length - 1].position : transform.position;
 
         /// <summary>A pack gun is held and this component is holding it (the weapon rigs are off).</summary>
         public bool Active => holdWeight > 0.001f;
@@ -148,6 +171,8 @@ namespace Rambler.Combat
             var lf = anim.GetBoneTransform(HumanBodyBones.LeftLowerArm);
             var lh = anim.GetBoneTransform(HumanBodyBones.LeftHand);
             if (chain.Count == 0 || la == null || lf == null || lh == null) { enabled = false; return; }
+            spine = chain.ToArray();
+            head = anim.GetBoneTransform(HumanBodyBones.Head);
             aim.SetChain(chain.ToArray(), transform);
             aim.clampWeight = aimClamp;
             aim.maxIterations = 4;
@@ -291,6 +316,9 @@ namespace Rambler.Combat
             handWeight = Mathf.MoveTowards(handWeight, packClip && !Busy ? 1f : 0f, Busy ? busyStep : step);
             bool carry = lowerPistolCarry && packClip && fighter.PackAnimSet == 1 && !firing && !Busy && anims.InState(carryStates);
             carryWeight = Mathf.MoveTowards(carryWeight, carry ? 1f : 0f, step * 0.7f);
+            bool lean = leanWant != Vector3.zero && holding && !Busy;
+            if (lean) leanDir = leanWant;
+            leanWeight = Mathf.MoveTowards(leanWeight, lean ? 1f : 0f, Time.deltaTime / Mathf.Max(0.01f, leanBlend));
 
             if (rigBuilder != null)
             {
@@ -343,6 +371,15 @@ namespace Rambler.Combat
             var gun = fighter.activeWeapon;
             if (gun != gunFor) MeasureGun(gun);
             var g = gun.transform;
+
+            //Leaning out round tall cover: tilt the spine sideways towards the open edge (the standing aim does the rest)
+            if (leanWeight > 0.001f && leanDir != Vector3.zero)
+            {
+                float a = Mathf.SmoothStep(0f, 1f, leanWeight) * leanAngle;
+                Vector3 axis = Vector3.Cross(Vector3.up, leanDir); //Turning about this carries the top of the spine towards leanDir
+                foreach (var b in spine) b.rotation = Quaternion.AngleAxis(a / spine.Length, axis) * b.rotation;
+                if (head != null) head.rotation = Quaternion.AngleAxis(-a * leanHeadLevel, axis) * head.rotation;
+            }
 
             //Spine: barrel onto the target (the clip already points it roughly there)
             Transform target = fighter.EnemyPos;

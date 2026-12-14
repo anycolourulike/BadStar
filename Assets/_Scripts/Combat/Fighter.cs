@@ -254,8 +254,16 @@ namespace Rambler.Combat
             if (lineOfFireMask == -1) lineOfFireMask = LayerMask.GetMask("Default", "Obstruction");
             //A muzzle poking into a wall would pass (a ray starting inside a collider doesn't see it), so the gun
             //itself must be clear too: from the body's middle, at the muzzle's height, out to the muzzle
-            Vector3 body = new Vector3(transform.position.x, muzzle.y, transform.position.z);
-            return SegmentClear(body, muzzle) && SegmentClear(muzzle, aimPoint);
+            return GunClear(muzzle) && SegmentClear(muzzle, aimPoint);
+        }
+
+        /// <summary>Nothing solid between the body's middle (at the muzzle's height) and the muzzle: the gun is not in a wall.
+        /// Leaning out round cover it is measured from the leaning chest, which is what reaches round the edge.</summary>
+        public bool GunClear(Vector3 muzzle)
+        {
+            if (lineOfFireMask == -1) lineOfFireMask = LayerMask.GetMask("Default", "Obstruction");
+            Vector3 from = kneelAim != null && kneelAim.Leaning ? kneelAim.LeanChest : transform.position;
+            return SegmentClear(new Vector3(from.x, muzzle.y, from.z), muzzle);
         }
 
         bool SegmentClear(Vector3 from, Vector3 to)
