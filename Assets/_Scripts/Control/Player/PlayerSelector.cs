@@ -64,8 +64,15 @@ namespace Rambler.Control
 
         public void ControlPlayer(GameObject player)
         {
-            //Both the outgoing and incoming characters must be in the list, or the old one stays tagged Player
-            AddPlayer(activePlayer);
+            //Both the outgoing and incoming characters must be in the list, or the old one stays tagged Player.
+            //A dead outgoing character is not put back (PlayerDeath has just taken them out): they only stop being the Player.
+            if (activePlayer != null && activePlayer != player && IsDead(activePlayer))
+            {
+                activePlayer.tag = "Companion";
+                var deadCon = activePlayer.GetComponent<PlayerController>();
+                if (deadCon != null) deadCon.enabled = false;
+            }
+            else AddPlayer(activePlayer);
             AddPlayer(player);
             activePlayer = player;
             showHideUI.HideInv(activePlayer);            
@@ -131,6 +138,12 @@ namespace Rambler.Control
         }
 
         static bool IsRambler(GameObject c) => c.name.StartsWith("Rambler");
+
+        static bool IsDead(GameObject c)
+        {
+            var h = c != null ? c.GetComponent<Health>() : null;
+            return h != null && h.IsDead();
+        }
 
         //Take control of one of your characters; ignored if they are dead or not yours
         public void SwitchTo(GameObject character)
@@ -200,17 +213,19 @@ namespace Rambler.Control
             bool wasActive = player == activePlayer;
             players.Remove(player);
             PlayersChanged?.Invoke();
-            //Only take the player off the character they're using if that one died
-            if (wasActive && players.Count > 0)
+            //Only take the player off the character they're using if that one died; never hand control to a body
+            if (wasActive)
             {
-                //A steady one if there is one
-                var next = players[0];
+                //A steady one if there is one, else anyone still alive
+                GameObject next = null;
                 foreach (var p in players)
                 {
-                    var m = p != null ? p.GetComponent<Morale>() : null;
-                    if (p != null && (m == null || !m.IsBroken)) { next = p; break; }
+                    if (p == null || IsDead(p)) continue;
+                    var m = p.GetComponent<Morale>();
+                    if (m == null || !m.IsBroken) { next = p; break; }
+                    if (next == null) next = p;
                 }
-                ControlPlayer(next);
+                if (next != null) ControlPlayer(next);
             }
         }
       
