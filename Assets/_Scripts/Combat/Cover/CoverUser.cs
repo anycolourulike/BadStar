@@ -25,9 +25,9 @@ namespace Rambler.Combat
         [Tooltip("Tall cover: to shoot, side-step out past the wall's open edge and fire standing (the normal aim), instead of " +
                  "leaning the gun out round the edge. Hides facing the wall as usual.")]
         [SerializeField] bool stepOutToShoot = false;
-        [Tooltip("Tall cover with a pistol: to shoot, stand at the wall's open edge on the standing aim and lean the upper body " +
-                 "out round it (CoverKneelAim tilts the spine), instead of stepping out or the pack's lean clips. Takes over " +
-                 "from stepOutToShoot for pistols.")]
+        [Tooltip("Tall cover with a pistol, SMG or shotgun: to shoot, stand at the wall's open edge on the standing aim and lean " +
+                 "the upper body out round it (CoverKneelAim tilts the spine), instead of stepping out or the pack's lean clips. " +
+                 "Takes over from stepOutToShoot for those guns; rifles still step out.")]
         [SerializeField] bool leanOutToShoot = true;
         [Tooltip("Leaning out: how far (m) the muzzle reaches past the edge. The stand spot is adjusted until it does.")]
         [SerializeField] float leanMuzzleClear = 0.2f;
@@ -212,8 +212,7 @@ namespace Rambler.Combat
             bool leanClips = set > 0 && set < 4;           //TacticalMoves pistol / SMG / shotgun lean round the edge
             bool wallFacing = !low && set > 0;             //...and the rifle set hides facing the wall too
             //Pistol: stands at the edge on the ordinary aim and leans the upper body out round it
-            bool procLean = !low && shooting && leanOutToShoot && kneelAim != null && fighter.weaponConfig != null &&
-                            fighter.weaponConfig.isPistol && current.OpenEdge > 0f;
+            bool procLean = !low && shooting && leanOutToShoot && kneelAim != null && LeanGun() && current.OpenEdge > 0f;
             bool sideStep = !low && !procLean && (stepOutToShoot || set == 4); //Steps clear of the wall to fire, on the ordinary aim (rifles have no lean clips)
             bool standingShot = sideStep || procLean;
             LeanAiming = wallFacing && leanClips && shooting && !standingShot && InLeanCone(current, fighter.EnemyPos.position);
@@ -423,6 +422,14 @@ namespace Rambler.Combat
             if (edge <= 0f || set == 4) return 0f; //No edge found (or no wall), or the rifle (it steps out instead): from the point itself
             float reach = set == 3 ? leanReachShotgun : set == 2 ? leanReach.y : leanReach.x;
             return Mathf.Clamp(edge + leanClearance - reach, 0f, stepOut);
+        }
+
+        //Guns that lean out round tall cover: pistols (pack or own), the pack SMG and shotgun. Not rifles (they step out).
+        bool LeanGun()
+        {
+            if (fighter == null || fighter.weaponConfig == null) return false;
+            int set = fighter.PackAnimSet;
+            return fighter.weaponConfig.isPistol || set == 2 || set == 3;
         }
 
         //Leaning out: where along the wall to stand, from the open edge. Starts just behind it, then (once fully leaned)
