@@ -42,6 +42,8 @@ namespace Rambler.Ship
         void Awake()
         {
             if (GetComponent<ShipCommsMonitor>() == null) gameObject.AddComponent<ShipCommsMonitor>();
+            //The weapon quick-select wheel lives on the same HUD canvas
+            if (GetComponent<Rambler.UI.WeaponWheel>() == null) gameObject.AddComponent<Rambler.UI.WeaponWheel>();
             BuildButton();
             BuildWindow();
         }
