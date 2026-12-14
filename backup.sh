@@ -28,7 +28,10 @@ n=$(git status --porcelain | wc -l)
 git config --global --get-all safe.directory | grep -qx "$DEST/git/BadStar.git" || git config --global --add safe.directory "$DEST/git/BadStar.git"
 git remote get-url randy >/dev/null 2>&1 || git remote add randy "$DEST/git/BadStar.git"
 git push -q randy --all && git push -q randy --tags && echo "   pushed all branches to F:" || { echo "   git push to F: FAILED"; fail=1; }
-git -c http.sslBackend=schannel push -q BadStar HEAD && echo "   pushed $(git branch --show-current) to GitHub" || { echo "   git push to GitHub FAILED"; fail=1; }
+# The local trunk is master; on GitHub it lives as main. Other branches go up under their own name.
+branch=$(git branch --show-current)
+if [ "$branch" = "master" ]; then target="master:main"; else target="HEAD"; fi
+git -c http.sslBackend=schannel push -q BadStar "$target" && echo "   pushed $branch to GitHub${target:+ ($target)}" || { echo "   git push to GitHub FAILED"; fail=1; }
 
 echo "== 2. Plastic (models, scenes, settings)"
 pending=$("$CM" status --short | wc -l)
