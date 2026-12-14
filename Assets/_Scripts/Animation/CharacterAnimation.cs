@@ -83,6 +83,11 @@ namespace Rambler.Anim
         /// <summary>Plays the throw; false if this character has no throw.</summary>
         public abstract bool Throw(string trigger);
         public abstract bool CanThrow(string trigger);
+        /// <summary>A one-off has the arms (a grenade throw on the upper body): the gun IK, the lean and the shot and
+        /// reload overlays leave them alone until it ends.</summary>
+        public virtual bool UpperBodyBusy => false;
+        /// <summary>Fades out a throw that is still playing (the thrower was cancelled, e.g. by death).</summary>
+        public virtual void CancelThrow() { }
         public abstract void SetSocial(int activity);
         public abstract void SetWeaponPose(float pose);
         public abstract void Roll();

@@ -23,6 +23,9 @@ namespace Rambler.Anim
         public float setChangeFade = 0.15f;
         [Tooltip("Crossfade when a held pose changes clip (cover variant or weapon).")]
         public float poseChangeFade = 0.2f;
+        [Tooltip("Grenade throw on the upper body only: the legs keep their idle / walk (and its foot IK), so they don't skid " +
+                 "into the throw clip's stance. Needs an upper-body mask with the legs off; otherwise the throw plays full body.")]
+        public bool throwOnUpperBody = true;
 
         enum Body { None, Locomotion, Aim, CoverLow, HideLeft, HideRight, ShootLeft, ShootRight, LowFire, Social, Action, Dead }
 
@@ -36,6 +39,7 @@ namespace Rambler.Anim
         ActionClip action;            //The one-off playing (Body.Action)
         ActionClip afterAction;       //What it chains into (kneel down -> kneeling)
         AnimancerState overlayState;
+        bool throwOverlay;            //The overlay playing is the grenade throw (nothing else may replace it)
 
         //Values from gameplay
         float forwardTarget, forwardSpeed, forwardVel, forwardDamp;
@@ -140,6 +144,34 @@ namespace Rambler.Anim
         public override bool CanThrow(string trigger) => profile != null && profile.throwGrenade.IsSet;
 
         public override bool Throw(string trigger) { if (!CanThrow(trigger)) return false; wantThrow = true; return true; }
+        public override bool UpperBodyBusy => throwOverlay && overlayState != null;
+        public override void CancelThrow() { wantThrow = false; if (UpperBodyBusy) FadeOverlayOut(0.2f); }
+
+        //The throw goes on the upper body when the mask really leaves the legs to the body layer
+        bool ThrowOnUpper => throwOnUpperBody && profile != null && profile.upperBodyMask != null &&
+                             !profile.upperBodyMask.GetHumanoidBodyPartActive(AvatarMaskBodyPart.LeftLeg) &&
+                             !profile.upperBodyMask.GetHumanoidBodyPartActive(AvatarMaskBodyPart.RightLeg);
+
+        //The throw as an overlay: fades in like the one-off did, and out from its exit time over its fade-out
+        void PlayThrowOverlay()
+        {
+            var a = profile.throwGrenade;
+            float len = Mathf.Max(0.01f, a.anim.clip.length);
+            float speed = a.anim.speed > 0.01f ? a.anim.speed : 1f;
+            float outStart = a.exitTime > 0f ? a.exitTime : 0.85f;
+            PlayOverlay(a.anim, 0f, outStart, a.fadeOut * speed / len, a.fadeIn);
+            throwOverlay = true;
+        }
+
+        //Starts the overlay's fade-out now, over this many real seconds
+        void FadeOverlayOut(float seconds)
+        {
+            if (overlayState == null) return;
+            float len = Mathf.Max(0.01f, overlayState.Length);
+            float speed = Mathf.Max(0.01f, Mathf.Abs(overlayState.Speed));
+            overlayOutStart = Mathf.Min(overlayOutStart, overlayState.NormalizedTime);
+            overlayOutLen = Mathf.Max(0.001f, seconds * speed / len);
+        }
         public override void SetSocial(int activity) => social = activity;
         public override void SetWeaponPose(float pose) => weaponPose = pose;
         public override void Roll() => wantRoll = true;
@@ -173,12 +205,14 @@ namespace Rambler.Anim
 
         public override void PackShoot(int pose)
         {
+            if (UpperBodyBusy) return;
             var set = SetFor(aimSet, false);
             if (set != null) PlayOverlay(set.Shoot(pose));
         }
 
         public override void PackReload()
         {
+            if (UpperBodyBusy) return;
             var set = SetFor(aimSet, false);
             if (set != null) PlayOverlay(set.reload);
         }
@@ -187,7 +221,7 @@ namespace Rambler.Anim
         {
             grabDelay = readyDelay = 0f;
             Setup();
-            var d = ready && profile != null ? profile.DrawFor(packSet) : null;
+            var d = ready && profile != null && !UpperBodyBusy ? profile.DrawFor(packSet) : null;
             if (d == null) return false;
             float len = Mathf.Max(0.01f, d.anim.clip.length);
             float speed = d.anim.speed > 0.01f ? d.anim.speed : 1f;
@@ -208,6 +242,7 @@ namespace Rambler.Anim
             if (!ready || !c.IsSet) return;
             float w = upperLayer.Weight;
             overlayState = upperLayer.Play(c.clip);
+            throwOverlay = false;
             overlayState.Speed = c.speed > 0.01f ? c.speed : 1f;
             overlayState.NormalizedTime = from;
             overlayOutStart = outStart; overlayOutLen = Mathf.Max(0.001f, outLen); overlayFadeIn = Mathf.Max(0.01f, fadeIn);
@@ -222,7 +257,7 @@ namespace Rambler.Anim
             if (overlayState != null && overlayState.IsPlaying)
             {
                 float t = overlayState.NormalizedTime;
-                if (t >= Mathf.Min(0.999f, overlayOutStart + overlayOutLen + 0.05f)) { overlayState.Stop(); overlayState = null; }
+                if (t >= Mathf.Min(0.999f, overlayOutStart + overlayOutLen + 0.05f)) { overlayState.Stop(); overlayState = null; throwOverlay = false; }
                 else
                 {
                     target = t < overlayOutStart ? 1f : Mathf.Clamp01(1f - (t - overlayOutStart) / overlayOutLen);
@@ -292,15 +327,20 @@ namespace Rambler.Anim
         void Decide()
         {
             var p = profile;
-            if (wantDeath > 0) { var d = p.Death(wantDeath); wantDeath = 0; ClearWants(); if (d != null && d.IsSet) { Play(Body.Dead, d); return; } }
+            if (wantDeath > 0) { var d = p.Death(wantDeath); wantDeath = 0; ClearWants(); FadeOverlayOut(0.15f); if (d != null && d.IsSet) { Play(Body.Dead, d); return; } }
+
+            //The throw on the upper body: the body carries on deciding (and the legs on moving / standing)
+            if (wantThrow && ThrowOnUpper) { wantThrow = false; PlayThrowOverlay(); }
 
             if (Take(ref wantUse, p.use)) return;
             if (Take(ref wantEmp, p.empAttack)) return;
             if (Take(ref wantShield, p.shield)) return;
             if (Take(ref wantPickUpHead, p.pickUpHead)) return;
             //Running flat out drops out of any one-off (squad controller)
-            //(but not out of a blade cut: the AI swings as it closes in, and the cut is short)
-            if (forwardSpeed > p.sprintBreakOut && !aiming && body != Body.Locomotion && !Swinging) { GoLocomotion(0.19f); return; }
+            //(but not out of a blade cut: the AI swings as it closes in, and the cut is short; nor out of a grenade throw:
+            //the thrower stops the character for it, but arriving at a run the speed is still above the line as it starts)
+            bool throwing = body == Body.Action && action == p.throwGrenade;
+            if (forwardSpeed > p.sprintBreakOut && !aiming && body != Body.Locomotion && !Swinging && !throwing) { GoLocomotion(0.19f); return; }
             if (Take(ref wantRoll, p.roll)) return;
             if (Take(ref wantPickUp, p.pickUp)) return;
             if (Take(ref wantDrone, p.launchDrone)) return;

@@ -19,6 +19,25 @@ public static class AnimationSetBuilder
     const string SquadController = "Assets/_Prefabs/Weapons/Contollers/Player Controller.controller";
 
     const string RiflePack = "Assets/_Animations/Pro Rifle Pack";
+    const string UpperBodyMaskPath = Root + "/UpperBody.mask";
+
+    /// <summary>The overlay layer's humanoid mask: spine, head, arms, fingers and hand IK. The root, legs and foot IK
+    /// stay with the body layer, so a shot, reload, draw or throw on top leaves the feet to the walk / idle under it.
+    /// Made if it isn't there.</summary>
+    public static AvatarMask UpperBodyMask()
+    {
+        var m = AssetDatabase.LoadAssetAtPath<AvatarMask>(UpperBodyMaskPath);
+        if (m != null) return m;
+        m = new AvatarMask();
+        for (var part = AvatarMaskBodyPart.Root; part < AvatarMaskBodyPart.LastBodyPart; part++)
+        {
+            bool lower = part == AvatarMaskBodyPart.Root || part == AvatarMaskBodyPart.LeftLeg || part == AvatarMaskBodyPart.RightLeg ||
+                         part == AvatarMaskBodyPart.LeftFootIK || part == AvatarMaskBodyPart.RightFootIK;
+            m.SetHumanoidBodyPartActive(part, !lower);
+        }
+        AssetDatabase.CreateAsset(m, UpperBodyMaskPath);
+        return m;
+    }
 
     static readonly (string name, string controller, string overrideController)[] Profiles =
     {
@@ -199,8 +218,8 @@ public static class AnimationSetBuilder
         p.locomotionFootIK = State(b, "locomotion")?.iKOnFeet ?? false;
         p.aimFootIK = State(b, "Aim Locomotion")?.iKOnFeet ?? true;
 
-        p.upperBodyMask = null;
-        foreach (var l in c.layers) if (l.name == "Pack Upper") p.upperBodyMask = l.avatarMask;
+        //Not the controller's "Pack Upper" mask: it has every humanoid part on (legs too), so the overlays drove the whole body
+        p.upperBodyMask = UpperBodyMask();
         p.ownRifleSet = sets["Own Rifle"]; p.ownPistolSet = sets["Own Pistol"];
         p.pistolSet = sets["Pistol"]; p.smgSet = sets["SMG"]; p.shotgunSet = sets["Shotgun"]; p.rifleSet = sets["Rifle"];
 

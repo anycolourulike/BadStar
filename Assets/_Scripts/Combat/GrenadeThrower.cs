@@ -25,6 +25,9 @@ namespace Rambler.Combat
         [SerializeField] float recovery = 0.85f;
         [Tooltip("Hide the gun during the throw: the throw is right-handed, and the gun would otherwise stay in the throwing hand.")]
         [SerializeField] bool hideGunWhileThrowing = true;
+        [Tooltip("Degrees a second the body turns to face the target during the wind-up (0 = snap round at once). " +
+                 "A snap skids the planted feet; the throw lets go at the release delay, so there is time to turn.")]
+        [SerializeField] float turnSpeed = 540f;
         Renderer[] hiddenGun;
         [SerializeField] string throwTrigger = "ThrowGrenade";
 
@@ -122,9 +125,23 @@ namespace Rambler.Combat
 
         public void Cancel()
         {
-            if (throwing != null) StopCoroutine(throwing);
+            if (throwing != null)
+            {
+                StopCoroutine(throwing);
+                if (hasTrigger) anims.CancelThrow();
+            }
             throwing = null;
             Recover();
+        }
+
+        //Turns the body towards the point at turnSpeed (snaps when turnSpeed is 0)
+        void TurnTowards(Vector3 point)
+        {
+            if (mover == null) return;
+            if (turnSpeed <= 0f) { mover.FaceFlat(point); return; }
+            Vector3 dir = point - transform.position; dir.y = 0f;
+            if (dir.sqrMagnitude < 0.0001f) return;
+            transform.rotation = Quaternion.RotateTowards(transform.rotation, Quaternion.LookRotation(dir), turnSpeed * Time.deltaTime);
         }
 
         IEnumerator ThrowRoutine(Vector3 point)
@@ -140,7 +157,7 @@ namespace Rambler.Combat
             if (mover != null)
             {
                 mover.CancelNav();
-                mover.FaceFlat(point);
+                TurnTowards(point);
                 mover.RigWeightToZero(); //Free the arms from the weapon IK
             }
             if (hasTrigger) anims.Throw(throwTrigger);
@@ -149,7 +166,7 @@ namespace Rambler.Combat
             float release = Time.time + releaseDelay;
             while (Time.time < release)
             {
-                if (mover != null) { mover.FaceFlat(point); mover.CancelNav(); } //Stand still for the throw (the AI may order a move meanwhile)
+                if (mover != null) { TurnTowards(point); mover.CancelNav(); } //Stand still for the throw (the AI may order a move meanwhile)
                 yield return null;
             }
             if (health == null || !health.IsDead())

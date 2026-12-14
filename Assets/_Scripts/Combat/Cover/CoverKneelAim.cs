@@ -134,8 +134,10 @@ namespace Rambler.Combat
         //Drawing a gun on a weapon change (upper-body overlay): like a reload, no aim IK, no support hand, no shots
         float drawUntil;
         bool Drawing => Time.time < drawUntil;
-        bool Busy => Reloading || Drawing;
-        /// <summary>A reload or a draw is playing: no shots until it ends.</summary>
+        //A grenade throw on the upper body: the arms are the throw's (no aim IK, no support hand, no carry or lean)
+        bool Throwing => anims != null && anims.UpperBodyBusy;
+        bool Busy => Reloading || Drawing || Throwing;
+        /// <summary>A reload, a draw or an upper-body throw is playing: no shots until it ends.</summary>
         public bool IsBusy => enabled && Busy;
 
         /// <summary>Plays the draw for a pack set (Fighter calls this on a weapon change). Returns false if there is none;
@@ -313,7 +315,7 @@ namespace Rambler.Combat
 
             float step = Time.deltaTime / Mathf.Max(0.01f, blendTime);
             //A draw drops the IK at once (the overlay takes the arms within its fade-in) and brings it back as it ends
-            float busyStep = Drawing ? Time.deltaTime / 0.1f : step;
+            float busyStep = Drawing || Throwing ? Time.deltaTime / 0.1f : step;
             holdWeight = Mathf.MoveTowards(holdWeight, holding ? 1f : 0f, step);
             aimWeight = Mathf.MoveTowards(aimWeight, firing && fighter.EnemyPos != null && !Busy ? 1f : 0f, Busy ? busyStep : step);
             handWeight = Mathf.MoveTowards(handWeight, packClip && !Busy ? 1f : 0f, Busy ? busyStep : step);
