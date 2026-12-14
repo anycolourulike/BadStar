@@ -33,6 +33,9 @@ namespace Rambler.Combat
         [Range(0f, 1f)] [SerializeField] float aimClamp = 0.5f;
         [Range(0f, 1f)]
         [SerializeField] float supportHandWeight = 1f;
+        [Tooltip("How the left elbow bends while the left hand is pulled onto the gun. Animation keeps the clip's elbow; " +
+                 "Arm picks the most natural, relaxed bend (use it where the clip's elbow flips up, e.g. Hayes).")]
+        [SerializeField] IKSolverLimb.BendModifier leftElbowBend = IKSolverLimb.BendModifier.Animation;
 
         [Header("Pistol carry (walking, not aiming)")]
         [Tooltip("Lower the pistol while just walking or standing (locomotion, not aiming): the pack clips hold it up by the face.")]
@@ -150,7 +153,7 @@ namespace Rambler.Combat
             aim.maxIterations = 4;
             leftArm.SetChain(la, lf, lh, transform);
             leftArm.goal = AvatarIKGoal.LeftHand;
-            leftArm.bendModifier = IKSolverLimb.BendModifier.Animation; //Keep the clip's elbow
+            leftArm.bendModifier = leftElbowBend; //Usually the clip's elbow
             var ra = anim.GetBoneTransform(HumanBodyBones.RightUpperArm);
             var rf = anim.GetBoneTransform(HumanBodyBones.RightLowerArm);
             var rh = anim.GetBoneTransform(HumanBodyBones.RightHand);
