@@ -195,6 +195,22 @@ public static class AnimationSetBuilder
 
     // ---------- profiles ----------
 
+    //Blade in hand: the unarmed idle and walk, then a one-handed combat run (AllStar 1HCombatRunF, 5.28 m/s) in place of the
+    //unarmed sprint (3.26 m/s), which slid at running pace. Its threshold is its own speed, so Mover can match it.
+    const string MeleeRunPath = "Assets/AllStarCharacterLibray/RootAnimsMale/BaseMale@1HCombatRunF.fbx";
+    static LinearMix MeleeMix(LinearMix unarmed)
+    {
+        AnimationClip run = null;
+        foreach (var a in AssetDatabase.LoadAllAssetsAtPath(MeleeRunPath))
+            if (a is AnimationClip c && !c.name.StartsWith("__preview")) run = c;
+        if (run == null || unarmed == null || unarmed.clips.Length < 2) return new LinearMix();
+        return new LinearMix
+        {
+            clips = new[] { unarmed.clips[0], unarmed.clips[1], AnimClip.Of(run) },
+            thresholds = new[] { unarmed.thresholds[0], unarmed.thresholds[1], Mathf.Round(run.averageSpeed.magnitude * 100f) / 100f }
+        };
+    }
+
     static void BuildProfile(CharacterAnimationProfile p, AnimatorController c, Dictionary<AnimationClip, AnimationClip> map, Dictionary<string, WeaponAnimationSet> sets)
     {
         var b = c.layers[0].stateMachine;
@@ -212,6 +228,7 @@ public static class AnimationSetBuilder
             p.unarmed = Linear(unarmed, map, locoSpeed);
             p.ownPistol = new LinearMix(); p.ownRifle = new LinearMix();
         }
+        p.meleeLocomotion = MeleeMix(p.unarmed);
         var aim0 = Child(Motion(b, "Aim Locomotion"), 0);
         if (aim0 is BlendTree) p.unarmedAim = Directional(aim0, map, Speed(b, "Aim Locomotion"));
         else p.unarmedAim = new DirectionalMix { clips = new[] { Resolve(aim0 as AnimationClip, map, 1f, false) }, positions = new[] { Vector2.zero } };

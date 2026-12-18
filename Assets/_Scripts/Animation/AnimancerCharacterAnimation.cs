@@ -222,6 +222,27 @@ namespace Rambler.Anim
         }
         Rambler.Combat.Fighter reloadFighter;
 
+        /// <summary>A blade is in hand and the profile has a melee walk / run for it.</summary>
+        public bool HasMeleeLocomotion
+        {
+            get
+            {
+                if (profile == null || profile.meleeLocomotion == null || !profile.meleeLocomotion.IsSet) return false;
+                if (reloadFighter == null) reloadFighter = GetComponent<Rambler.Combat.Fighter>();
+                return reloadFighter != null && reloadFighter.weaponConfig != null && reloadFighter.weaponConfig.isMelee;
+            }
+        }
+
+        /// <summary>The melee mix's walk and run speeds (its 2nd and last thresholds), for Mover's speed matching.</summary>
+        public Vector2 MeleeWalkTop
+        {
+            get
+            {
+                var t = profile.meleeLocomotion.thresholds;
+                return new Vector2(t.Length > 1 ? t[1] : 1f, t[t.Length - 1]);
+            }
+        }
+
         public override bool PackDraw(int packSet, out float grabDelay, out float readyDelay)
         {
             grabDelay = readyDelay = 0f;
@@ -565,7 +586,9 @@ namespace Rambler.Anim
             if (profile == null) return null;
             if (sneakMix != null) return Linear(sneakMix);
             var set = locoSet > 0 ? SetFor(locoSet, false) : null;
-            var mix = set != null && set.locomotion.IsSet ? set.locomotion : profile.OwnLocomotion(Mathf.RoundToInt(weaponPose));
+            var mix = set != null && set.locomotion.IsSet ? set.locomotion
+                    : HasMeleeLocomotion ? profile.meleeLocomotion
+                    : profile.OwnLocomotion(Mathf.RoundToInt(weaponPose));
             return Linear(mix);
         }
 

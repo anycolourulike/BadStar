@@ -146,6 +146,8 @@ namespace Rambler.Movement
             if (pack == 2) return PackSmgWalkTop;
             if (pack == 3) return PackShotgunWalkTop;
             if (pack == 4) return RifleWalkTop;
+            //A blade with its own walk / run (the profile's melee locomotion): that mix's speeds, whatever speedsByWeapon says
+            if (anims is Rambler.Anim.AnimancerCharacterAnimation aca && aca.HasMeleeLocomotion) return aca.MeleeWalkTop;
             if (!speedsByWeapon) return new Vector2(animWalkSpeed, animTopSpeed);
             if (weaponOwner == null) weaponOwner = GetComponent<Rambler.Combat.Fighter>();
             var w = weaponOwner != null ? weaponOwner.weaponConfig : null;

@@ -21,6 +21,9 @@ namespace Rambler.Anim
         public LinearMix ownPistol = new LinearMix();
         [Tooltip("Guards: walking with their own rifle (WeaponPose 2). Empty: unarmed.")]
         public LinearMix ownRifle = new LinearMix();
+        [Tooltip("With a blade (melee weapon) in hand: idle / walk / run, by ground speed. Its run should be a real run near " +
+                 "running pace (the unarmed sprint moves only 3.26 m/s, so at a 6 m/s run the feet slid). Empty: unarmed.")]
+        public LinearMix meleeLocomotion = new LinearMix();
         [Tooltip("Aiming without a pack gun (fists, or a single aim pose).")]
         public DirectionalMix unarmedAim = new DirectionalMix();
         [Tooltip("Sneaking (a stealth plan): crouched idle / walk with empty hands, by ground speed.")]
