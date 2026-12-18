@@ -58,6 +58,26 @@ namespace Rambler.Combat
         [Tooltip("Degrees the hand (and the gun in it) tips forward, muzzle down from pointing up.")]
         [SerializeField] float carryPitch = 55f;
 
+        [Header("SMG hip fire (firing, not walking)")]
+        [Tooltip("Fire SMGs (set 2) held low, hip to chest height, instead of at the shoulder as the pack clips hold them.")]
+        [SerializeField] bool smgHipFire = true;
+        [Tooltip("How far (m) the right hand (and the gun) comes down from the clip's shoulder hold while firing...")]
+        [SerializeField] float hipDrop = 0.25f;
+        [Tooltip("...and forward (m, negative back towards the body). The barrel is turned back onto the target from there.")]
+        [SerializeField] float hipForward = -0.15f;
+
+        [Header("Rifle shouldered (firing)")]
+        [Tooltip("Fire rifles (set 4), and guns marked shoulderFire, shouldered: butt in the right shoulder, the eye looking down the top of the gun at the target.")]
+        [SerializeField] bool rifleShoulder = true;
+        [Tooltip("The right eye from the head bone (m): right, up, forward in the head's own frame.")]
+        [SerializeField] Vector3 eyeOffset = new Vector3(0.035f, 0.08f, 0.10f);
+        [Tooltip("How far (m) the top of the gun sits below the eye line.")]
+        [SerializeField] float sightBelowEye = 0.045f;
+        [Tooltip("Degrees the head tips sideways onto the stock (cheek weld).")]
+        [SerializeField] float cheekTilt = 12f;
+        [Tooltip("The shoulder pocket: this share of the way from the right shoulder joint in towards the upper chest.")]
+        [Range(0f, 1f)] [SerializeField] float shoulderIn = 0.25f;
+
         [Header("Gun in the hand")]
         [Tooltip("Fit set guns (pack guns and rifles) into the hand when equipped (off: the held prefab's own offset under the hand socket).")]
         [SerializeField] bool fitGun = true;
@@ -89,7 +109,12 @@ namespace Rambler.Combat
         readonly IKSolverAim aim = new IKSolverAim();
         readonly IKSolverLimb leftArm = new IKSolverLimb();
         readonly IKSolverLimb rightArm = new IKSolverLimb();
-        float carryWeight;
+        float carryWeight, hipWeight, rifleWeight;
+        Vector3 headFwdLocal = Vector3.forward, headUpLocal = Vector3.up; //The head's look and up, in its own bone frame
+        Transform rightShoulder, upperChest;
+        //The gun's butt (rear end on the bore line) and sight (top of the gun above the grip), in gun-root space
+        Vector3 gunButt, gunSight;
+        bool gunShape;
         static readonly int[] carryStates = { Animator.StringToHash("locomotion") };
         bool ready;
         float holdWeight, aimWeight, handWeight;
@@ -193,6 +218,14 @@ namespace Rambler.Combat
                 rightArm.goal = AvatarIKGoal.RightHand;
                 rightArm.bendModifier = rightElbowBend; //Usually the clip's elbow
             }
+            if (head != null)
+            {
+                //Standing at start, the head looks the way the character faces
+                headFwdLocal = Quaternion.Inverse(head.rotation) * transform.forward;
+                headUpLocal = Quaternion.Inverse(head.rotation) * transform.up;
+            }
+            rightShoulder = anim.GetBoneTransform(HumanBodyBones.RightUpperArm);
+            upperChest = chain[chain.Count - 1];
             anims = Rambler.Anim.CharacterAnimation.For(this);
             if (anims == null) { enabled = false; return; }
             hasOverlay = anims.Has(Rambler.Anim.AnimFeature.PackOverlay);
@@ -294,7 +327,9 @@ namespace Rambler.Combat
         void OnReloading()
         {
             if (!hasOverlay || !PackGun || Busy) return;
-            reloadUntil = Time.time + packReloadTime;
+            //As long as the gun's own reload clip runs, if it has one
+            float own = fighter != null && fighter.weaponConfig != null ? fighter.weaponConfig.ReloadSeconds : 0f;
+            reloadUntil = Time.time + (own > 0f ? own * 0.9f : packReloadTime);
             anims.PackReload();
         }
 
@@ -321,6 +356,10 @@ namespace Rambler.Combat
             handWeight = Mathf.MoveTowards(handWeight, packClip && !Busy ? 1f : 0f, Busy ? busyStep : step);
             bool carry = lowerPistolCarry && packClip && fighter.PackAnimSet == 1 && !firing && !Busy && anims.InState(carryStates);
             carryWeight = Mathf.MoveTowards(carryWeight, carry ? 1f : 0f, step * 0.7f);
+            bool hip = smgHipFire && fighter.PackAnimSet == 2 && aimWeight > 0.001f && firing && !Busy && !Reloading;
+            hipWeight = Mathf.MoveTowards(hipWeight, hip ? 1f : 0f, Busy ? busyStep : step);
+            bool shoulder = rifleShoulder && (fighter.PackAnimSet == 4 || (fighter.weaponConfig != null && fighter.weaponConfig.shoulderFire)) && aimWeight > 0.001f && firing && !Busy && !Reloading;
+            rifleWeight = Mathf.MoveTowards(rifleWeight, shoulder ? 1f : 0f, Busy ? busyStep : step);
             bool lean = leanWant != Vector3.zero && holding && !Busy;
             if (lean) leanDir = leanWant;
             leanWeight = Mathf.MoveTowards(leanWeight, lean ? 1f : 0f, Time.deltaTime / Mathf.Max(0.01f, leanBlend));
@@ -408,6 +447,62 @@ namespace Rambler.Combat
                 rightArm.Update();
             }
 
+            //SMG hip fire: the right hand (and the gun) come down from the shoulder, and turn so the barrel is back on the
+            //target from the lower spot; the left hand follows the gun below
+            if (hipWeight > 0.001f && rightArm.initiated)
+            {
+                Transform hand = rightArm.bone3.transform;
+                Vector3 offset = -transform.up * hipDrop + transform.forward * hipForward;
+                Quaternion turn = Quaternion.identity;
+                if (target != null)
+                {
+                    Transform muz = gun.MuzPos();
+                    Vector3 from = (muz != null ? muz.position : g.position) + offset;
+                    Vector3 want = target.position + Vector3.up * targetHeight - from;
+                    turn = Quaternion.FromToRotation(g.TransformDirection(barrelLocal), want);
+                }
+                rightArm.IKPosition = hand.position + offset;
+                rightArm.IKRotation = turn * hand.rotation;
+                rightArm.IKPositionWeight = hipWeight;
+                rightArm.IKRotationWeight = hipWeight;
+                rightArm.Update();
+            }
+
+            //Rifle shouldered: the head looks along the line to the target, tipped onto the stock; the gun lies on that line
+            //just under the eye with its butt back in the shoulder, and the right hand is placed to hold it there
+            if (rifleWeight > 0.001f && target != null && rightArm.initiated && head != null && gunShape && rightShoulder != null)
+            {
+                Vector3 aimAt = target.position + Vector3.up * targetHeight;
+                Vector3 hf = head.rotation * headFwdLocal;
+                Vector3 want = aimAt - head.position;
+                Quaternion look = Quaternion.FromToRotation(hf, want);
+                Quaternion tilt = Quaternion.AngleAxis(-cheekTilt, want.normalized); //Lean the head right, onto the stock
+                head.rotation = Quaternion.Slerp(Quaternion.identity, tilt * look, rifleWeight) * head.rotation;
+
+                hf = head.rotation * headFwdLocal;
+                Vector3 hu = head.rotation * headUpLocal;
+                Vector3 hr = Vector3.Cross(hu, hf);
+                Vector3 eye = head.position + hr * eyeOffset.x + hu * eyeOffset.y + hf * eyeOffset.z;
+                Vector3 d = (aimAt - eye).normalized;
+                Vector3 up = Vector3.ProjectOnPlane(Vector3.up, d).normalized;
+                Quaternion gunRot = Quaternion.LookRotation(d, up) * Quaternion.Inverse(Quaternion.LookRotation(barrelLocal, upLocal));
+                float s = g.lossyScale.x;
+                Vector3 sight = gunRot * (gunSight * s), butt = gunRot * (gunButt * s);
+                Vector3 pocket = Vector3.Lerp(rightShoulder.position, upperChest.position, shoulderIn);
+                float k = Vector3.Dot(pocket - eye, d) - Vector3.Dot(butt - sight, d); //Back along the line until the butt meets the shoulder
+                Vector3 gunPos = eye - up * sightBelowEye + d * k - sight;
+
+                //The hand holds the gun as it does now: carry that grip over to the gun's new place
+                Transform hand = rightArm.bone3.transform;
+                Vector3 relPos = Quaternion.Inverse(g.rotation) * (hand.position - g.position);
+                Quaternion relRot = Quaternion.Inverse(g.rotation) * hand.rotation;
+                rightArm.IKPosition = gunPos + gunRot * relPos;
+                rightArm.IKRotation = gunRot * relRot;
+                rightArm.IKPositionWeight = rifleWeight;
+                rightArm.IKRotationWeight = rifleWeight;
+                rightArm.Update();
+            }
+
             //Left hand onto the gun (it lets go to fetch the magazine)
             if (lhMarker != null && supportHandWeight > 0f && handWeight > 0.001f)
             {
@@ -427,7 +522,55 @@ namespace Rambler.Combat
             if (!aim.initiated) aim.Initiate(transform);
             if (!leftArm.initiated) leftArm.Initiate(transform);
             if (!rightArm.initiated && rightArm.bone1.transform != null) rightArm.Initiate(transform);
-            if (GunAxes(gun, gun.transform, out Vector3 b, out Vector3 u, out _)) { barrelLocal = b; upLocal = u; }
+            if (GunAxes(gun, gun.transform, out Vector3 b, out Vector3 u, out Vector3 grip)) { barrelLocal = b; upLocal = u; }
+            gunShape = MeasureShape(gun.transform, grip);
+        }
+
+        //The gun's butt (its rearmost point, at the bore's height and middle) and sight (its top, above the grip), in
+        //gun-root space without scale, from the mesh of its biggest body
+        bool MeasureShape(Transform gunRoot, Vector3 grip)
+        {
+            MeshFilter body = null; float biggest = 0f;
+            foreach (var mf in gunRoot.GetComponentsInChildren<MeshFilter>(true))
+            {
+                if (mf.sharedMesh == null) continue;
+                float sz = Vector3.Scale(mf.sharedMesh.bounds.size, mf.transform.lossyScale).magnitude;
+                if (sz > biggest) { biggest = sz; body = mf; }
+            }
+            if (body == null) return false;
+            Vector3[] verts;
+            if (body.sharedMesh.isReadable) verts = body.sharedMesh.vertices;
+            else
+            {
+                //Not readable at runtime: the mesh's box corners will do
+                Bounds mb = body.sharedMesh.bounds; Vector3 c = mb.center, e = mb.extents;
+                verts = new Vector3[8];
+                for (int i = 0; i < 8; i++) verts[i] = c + Vector3.Scale(e, new Vector3((i & 1) == 0 ? -1 : 1, (i & 2) == 0 ? -1 : 1, (i & 4) == 0 ? -1 : 1));
+            }
+            Vector3 side = Vector3.Cross(upLocal, barrelLocal);
+            float sc = Mathf.Max(1e-5f, gunRoot.lossyScale.x);
+            float minAlong = float.MaxValue, sumSide = 0f;
+            float gripAlong = Vector3.Dot(grip, barrelLocal);
+            var local = new Vector3[verts.Length];
+            for (int i = 0; i < verts.Length; i++)
+            {
+                //Root space, unscaled: the same units as RH_Pos (grip)
+                local[i] = gunRoot.InverseTransformPoint(body.transform.TransformPoint(verts[i]));
+                minAlong = Mathf.Min(minAlong, Vector3.Dot(local[i], barrelLocal));
+                sumSide += Vector3.Dot(local[i], side);
+            }
+            float midSide = sumSide / Mathf.Max(1, verts.Length);
+            float upAtGrip = float.MinValue, upSum = 0f; int upN = 0;
+            for (int i = 0; i < local.Length; i++)
+            {
+                float a = Vector3.Dot(local[i], barrelLocal), uu = Vector3.Dot(local[i], upLocal);
+                if (Mathf.Abs(a - gripAlong) < 0.12f / sc) upAtGrip = Mathf.Max(upAtGrip, uu);
+                if (a < minAlong + 0.03f / sc) { upSum += uu; upN++; }
+            }
+            if (upAtGrip == float.MinValue) foreach (var v in local) upAtGrip = Mathf.Max(upAtGrip, Vector3.Dot(v, upLocal)); //Box corners: the top overall
+            gunSight = barrelLocal * gripAlong + upLocal * upAtGrip + side * midSide;
+            gunButt = barrelLocal * minAlong + upLocal * (upN > 0 ? upSum / upN : upAtGrip) + side * midSide;
+            return true;
         }
 
         static Transform FindDeep(Transform t, string name)

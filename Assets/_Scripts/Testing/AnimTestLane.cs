@@ -18,6 +18,19 @@ namespace Rambler.Testing
         [Tooltip("Optional: weapon to hold for the test, e.g. a gun for a character whose own weapon is melee. Empty = its own.")]
         public Weapon testWeapon;
 
+        [Header("Weapon cycle")]
+        [Tooltip("Weapons to test in turn. Each lap equips the next one (unless held). Empty = just testWeapon / its own.")]
+        public Weapon[] testWeapons;
+        [Tooltip("Stay on the current weapon lap after lap instead of moving to the next.")]
+        public bool holdWeapon;
+        [Tooltip("Show the weapon panel (current weapon, step, Prev/Next) on screen. Keys: [ and ] switch weapon, H holds.")]
+        public bool showPanel = true;
+        [Tooltip("A melee weapon's attack step lasts this long (it has to walk up to the target and swing).")]
+        public float meleeTime = 7f;
+
+        int weaponIndex = -1;
+        public Weapon CurrentTestWeapon => testWeapons != null && weaponIndex >= 0 && weaponIndex < testWeapons.Length ? testWeapons[weaponIndex] : null;
+
         [Header("Route")]
         public Transform start;
         public CoverPoint lowCover;
@@ -56,6 +69,12 @@ namespace Rambler.Testing
         void Update()
         {
             if (fighter == null || character == null || !character.activeInHierarchy) return;
+            if (showPanel && HasCycle && weaponIndex >= 0)
+            {
+                if (Input.GetKeyDown(KeyCode.RightBracket)) StepWeapon(1);
+                if (Input.GetKeyDown(KeyCode.LeftBracket)) StepWeapon(-1);
+                if (Input.GetKeyDown(KeyCode.H)) holdWeapon = !holdWeapon;
+            }
             var gun = fighter.activeWeapon;
             if (gun == null || fighter.weaponConfig == null || fighter.weaponConfig.isMelee) return;
             if (gun.CurClip > 0) refillAt = -1f;
@@ -82,7 +101,8 @@ namespace Rambler.Testing
             yield return null; //Let the character's own Start equip its weapon first
             //Mover switches the agent on a moment after it starts: orders before then fail ("only on an active agent")
             while (agent == null || !agent.isActiveAndEnabled || !agent.isOnNavMesh) yield return null;
-            if (testWeapon != null && fighter != null) fighter.EquipWeapon(testWeapon);
+            if (HasCycle) SelectWeapon(0);
+            else if (testWeapon != null && fighter != null) fighter.EquipWeapon(testWeapon);
             if (thrower == null) Debug.Log($"[AnimTest] {character.name} has no GrenadeThrower: the grenade step is skipped.", character);
 
             //Each lap runs on its own so switching the character off mid-lap (to test characters one at a time) can stop it
@@ -112,6 +132,7 @@ namespace Rambler.Testing
                 while (!character.activeInHierarchy) { Step = "inactive"; yield return null; }
                 while (!agent.isActiveAndEnabled || !agent.isOnNavMesh) yield return null;
                 ResetToStart();
+                if (!aborted && HasCycle && !holdWeapon) SelectWeapon(weaponIndex + 1); //Next lap, next weapon
                 yield return new WaitForSeconds(0.5f);
             }
         }
@@ -169,10 +190,67 @@ namespace Rambler.Testing
             if (!untilInCover) mover.CancelNav();
         }
 
+        bool HasCycle
+        {
+            get
+            {
+                if (testWeapons == null) return false;
+                foreach (var w in testWeapons) if (w != null) return true;
+                return false;
+            }
+        }
+
+        //Equips testWeapons[index] (wrapping, skipping empty slots). Safe to call mid-lap: the gun is drawn and the lap goes on.
+        public void SelectWeapon(int index)
+        {
+            if (!HasCycle || fighter == null) return;
+            int n = testWeapons.Length;
+            for (int i = 0; i < n; i++)
+            {
+                int k = ((index + i) % n + n) % n;
+                if (testWeapons[k] == null) continue;
+                weaponIndex = k;
+                break;
+            }
+            var w = testWeapons[weaponIndex];
+            if (fighter.weaponConfig != w) fighter.EquipWeapon(w);
+            refillAt = -1f;
+            Debug.Log($"[AnimTest] {character.name} lap {Loops + 1}: {WeaponName(w)} ({weaponIndex + 1}/{n})", character);
+        }
+
+        static string WeaponName(Weapon w) =>
+            w == null ? "-" : !string.IsNullOrEmpty(w.GetDisplayName()) ? w.GetDisplayName() : w.name;
+
+        void StepWeapon(int dir)
+        {
+            if (!HasCycle) return;
+            int n = testWeapons.Length;
+            int k = weaponIndex;
+            for (int i = 0; i < n; i++)
+            {
+                k = ((k + dir) % n + n) % n;
+                if (testWeapons[k] != null) break;
+            }
+            SelectWeapon(k);
+        }
+
         IEnumerator Shoot(Transform target, float seconds)
         {
             var capsule = target.GetComponentInChildren<CapsuleCollider>();
             if (fighter == null || capsule == null) { yield return new WaitForSeconds(seconds); yield break; }
+            if (fighter.weaponConfig != null && fighter.weaponConfig.isMelee)
+            {
+                //A blade can't be used from cover: leave it, walk up and swing (Fighter closes the distance itself), then come back
+                if (cover != null && cover.InCover) cover.Leave();
+                fighter.TargetCap = capsule;
+                fighter.CombatTarget = target.GetComponentInChildren<CombatTarget>();
+                fighter.Attack(capsule.gameObject);
+                float stop = Time.time + meleeTime;
+                while (Time.time < stop) yield return null;
+                fighter.CancelTarget();
+                mover.CancelNav();
+                yield break;
+            }
             if (cover != null) cover.Suppressing = true; //Stay out firing: nothing here to see whether the target is visible
             fighter.TargetCap = capsule;
             fighter.CombatTarget = target.GetComponentInChildren<CombatTarget>(); //Fighter aims at its (leading) position
@@ -190,6 +268,27 @@ namespace Rambler.Testing
             mover.CancelNav();
             agent.Warp(start.position);
             character.transform.SetPositionAndRotation(start.position, start.rotation);
+        }
+
+        GUIStyle panelText;
+        void OnGUI()
+        {
+            if (!showPanel || !HasCycle || character == null || !character.activeInHierarchy) return;
+            if (panelText == null) panelText = new GUIStyle(GUI.skin.label) { fontSize = 20, richText = true };
+            const float w = 420f, h = 142f;
+            const float y = 94f; //Below AnimTestCamera's box
+            var r = new Rect(10f, y, w, h);
+            GUI.Box(r, GUIContent.none);
+            GUI.Box(r, GUIContent.none);
+            var cur = CurrentTestWeapon;
+            string kind = cur == null ? "" : cur.isMelee ? "melee" : cur.isEMP ? "EMP" : $"set {cur.CoverAnimSet}, {cur.weaponTitle}";
+            GUI.Label(new Rect(22f, y + 6f, w - 24f, 30f),
+                $"<b>{character.name}: {WeaponName(cur)}</b>  ({weaponIndex + 1}/{testWeapons.Length})", panelText);
+            GUI.Label(new Rect(22f, y + 34f, w - 24f, 26f), $"{kind}   lap {Loops + 1}   {(holdWeapon ? "<color=#ffcc44>HELD</color>" : "next lap: next weapon")}", panelText);
+            GUI.Label(new Rect(22f, y + 60f, w - 24f, 26f), Step, panelText);
+            if (GUI.Button(new Rect(22f, y + 100f, 110f, 34f), "< Prev  [")) StepWeapon(-1);
+            if (GUI.Button(new Rect(140f, y + 100f, 110f, 34f), "Next >  ]")) StepWeapon(1);
+            if (GUI.Button(new Rect(258f, y + 100f, 140f, 34f), holdWeapon ? "Release  H" : "Hold  H")) holdWeapon = !holdWeapon;
         }
 
         void OnDrawGizmos()

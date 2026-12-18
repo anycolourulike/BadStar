@@ -21,6 +21,14 @@ namespace Rambler.Combat
         public bool isEMP;
         [Tooltip("A hand grenade: carried in the inventory (stackable), not held. Equipping it from the inventory starts aiming a throw (GrenadeAim); GrenadeThrower spends them.")]
         public bool isGrenade;
+        [Tooltip("Fire it shouldered like a rifle (butt in the shoulder, looking down the barrel: CoverKneelAim), whatever its animation set. Rifles always are.")]
+        public bool shoulderFire;
+        [Tooltip("This gun's own reload (upper body), in place of its animation set's shared one. Empty = the set's.")]
+        public AnimationClip reloadClip;
+        [Tooltip("Playback speed of reloadClip (1 = as authored).")]
+        public float reloadSpeed = 1f;
+        /// <summary>Seconds the reload clip takes at its speed (0: none of its own).</summary>
+        public float ReloadSeconds => reloadClip != null ? reloadClip.length / Mathf.Max(0.05f, reloadSpeed) : 0f;
 
         [Tooltip("Melee only: the swing played in place of the punch (needs a MeleeEvent animation event at the moment of the hit). Empty = punch.")]
         [SerializeField] AnimationClip meleeSwing = null;

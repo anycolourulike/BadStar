@@ -23,6 +23,11 @@ MonoBehaviour:
   isRifle: 0
   isMelee: 0
   isEMP: 0
+  isGrenade: 0
+  shoulderFire: 0
+  reloadClip: {fileID: -3258009553091760735, guid: bbb1dd4dd56b8c7489fbe141ddd68624, type: 3}
+  reloadSpeed: 1
+  meleeSwing: {fileID: 0}
   fireInterval: 0.07
   magazineSize: 40
   maxReserve: 160

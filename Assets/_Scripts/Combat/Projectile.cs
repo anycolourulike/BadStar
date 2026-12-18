@@ -141,11 +141,15 @@ namespace Rambler.Combat
       startPos = transform.position;
       lastPos = startPos;
       spawnTime = Time.time;
+      spawnUnscaled = Time.unscaledTime;
       if (MaxRange <= 0f) return;
       //Some bullets are particles flying on their own in world space (SMG, shotgun), not riding this object
       worldParticles.Clear();
       foreach (var ps in GetComponentsInChildren<ParticleSystem>())
         if (ps.main.simulationSpace == ParticleSystemSimulationSpace.World) worldParticles.Add(ps);
+      //A bullet whose particle starts after a delay (bulletSMG: 0.1 s) has none yet: wait that out before calling it empty
+      emitGrace = 0.1f;
+      foreach (var ps in worldParticles) emitGrace = Mathf.Max(emitGrace, ps.main.startDelay.constantMax + 0.1f);
       if (worldParticles.Count > 0) CullParticlesPastRange(MaxRange * MaxRange, false);
     }
     bool rangeReady;
@@ -193,12 +197,13 @@ namespace Rambler.Combat
         }
         if (changed) ps.SetParticles(particleBuffer, n);
       }
-      if (removeWhenEmpty && alive == 0 && Time.time - spawnTime > 0.1f) ObjActiveFalse();
+      //Both clocks: the particles may run on unscaled time (SMG) while this runs on game time
+      if (removeWhenEmpty && alive == 0 && Time.time - spawnTime > emitGrace && Time.unscaledTime - spawnUnscaled > emitGrace) ObjActiveFalse();
     }
 
     readonly List<ParticleSystem> worldParticles = new List<ParticleSystem>();
     static readonly ParticleSystem.Particle[] particleBuffer = new ParticleSystem.Particle[64];
-    float spawnTime;
+    float spawnTime, spawnUnscaled, emitGrace = 0.1f;
     Vector3 startPos;
     //Set at launch from the Weapon asset (ActiveWeapon): metres before it fades (0 = lifetime only),
     //damage in place of the prefab's (below 0 = the prefab's), and seconds of stun for whoever it hits

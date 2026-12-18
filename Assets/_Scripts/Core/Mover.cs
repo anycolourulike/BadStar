@@ -330,6 +330,10 @@ namespace Rambler.Movement
                     pos = body + d * (1f - Mathf.Exp(-dt / 0.08f));
                 }
             }
+            //Never off the NavMesh: a clip still running when the agent has stopped (arriving at cover at a run) would carry
+            //the body on into, and through, the wall. The agent is always on the mesh, so stop where the line from it ends.
+            Vector3 flat = pos; flat.y = agentPos.y;
+            if (NavMesh.Raycast(agentPos, flat, out NavMeshHit edge, navMeshAgent.areaMask)) { pos.x = edge.position.x; pos.z = edge.position.z; }
             pos.y = agentPos.y;
             transform.position = pos; //The agent keeps simulating ahead on its own; Update tethers it to the body
         }

@@ -213,9 +213,14 @@ namespace Rambler.Anim
         public override void PackReload()
         {
             if (UpperBodyBusy) return;
+            //The gun's own reload first (each weapon can have one), else its set's shared one
+            if (reloadFighter == null) reloadFighter = GetComponent<Rambler.Combat.Fighter>();
+            var w = reloadFighter != null ? reloadFighter.weaponConfig : null;
+            if (w != null && w.reloadClip != null) { PlayOverlay(AnimClip.Of(w.reloadClip, w.reloadSpeed > 0.01f ? w.reloadSpeed : 1f)); return; }
             var set = SetFor(aimSet, false);
             if (set != null) PlayOverlay(set.reload);
         }
+        Rambler.Combat.Fighter reloadFighter;
 
         public override bool PackDraw(int packSet, out float grabDelay, out float readyDelay)
         {
