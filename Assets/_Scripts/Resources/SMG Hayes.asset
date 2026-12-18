@@ -23,9 +23,23 @@ MonoBehaviour:
   isRifle: 0
   isMelee: 0
   isEMP: 0
+  isGrenade: 0
+  shoulderFire: 0
+  reloadClip: {fileID: 6017434183829373144, guid: 3e455707ac03b994d99e3c81b4dedd24, type: 3}
+  reloadSpeed: 1
+  meleeSwing: {fileID: 0}
   fireInterval: 0.12
   magazineSize: 0
   maxReserve: 0
+  damage: 0
+  range: 0
+  pellets: 0
+  pelletSpread: 0
+  stunSeconds: 0
+  burstShots: {x: 0, y: 0}
+  burstPause: {x: 0, y: 0}
+  baseSpread: 0
+  kickPerShot: 0
   itemID: 64adcb68-c1b7-4a43-a91f-840e74fdac7e
   displayName: SMG
   description: 

@@ -40,6 +40,12 @@ namespace Rambler.Testing
         public Transform grenadeSpot;
         public Transform grenadeTarget;
 
+        [Header("Run")]
+        [Tooltip("End each lap with a run from the grenade spot back to the start (tests the run with the weapon in hand).")]
+        public bool runBack = true;
+        [Tooltip("Run test only: each lap is just a run out to the grenade spot and back, no cover, shooting or grenade.")]
+        public bool runOnly;
+
         [Header("Timing and pace")]
         [Range(0f, 1f)] public float walkSpeed = 0.4f;
         [Range(0f, 1f)] public float runSpeed = 1f;
@@ -146,6 +152,16 @@ namespace Rambler.Testing
 
         IEnumerator Routine()
         {
+            if (runOnly)
+            {
+                Step = "R1 run out";
+                yield return MoveTo(grenadeSpot.position, runSpeed, false);
+                yield return new WaitForSeconds(0.6f);
+                Step = "R2 run back";
+                yield return MoveTo(start.position, runSpeed, false);
+                yield return new WaitForSeconds(0.6f);
+                yield break;
+            }
             Step = "1 walk to low wall";
             yield return MoveTo(lowCover.transform.position, walkSpeed, true);
             Step = "1 crouched behind low wall";
@@ -173,6 +189,11 @@ namespace Rambler.Testing
             }
             else Step = "6 (no grenades)";
             yield return new WaitForSeconds(afterThrowTime);
+            if (runBack)
+            {
+                Step = "7 run back to start";
+                yield return MoveTo(start.position, runSpeed, false);
+            }
         }
 
         IEnumerator MoveTo(Vector3 point, float speed, bool untilInCover)

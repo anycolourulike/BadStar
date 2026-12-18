@@ -85,7 +85,7 @@ namespace Rambler.Attributes // Add Player & Companion Death SFX
             if (this.gameObject.CompareTag("Player"))
             {
                 hitScreenFX = GameObject.Find(name: "/PlayerCore/HUD/DamageScreen");
-                hitScreenFX.SetActive(false);
+                if (hitScreenFX != null) hitScreenFX.SetActive(false); //Test scenes have no HUD
                 vitals = GetComponent<PlayerVitals>();
             }
         }       

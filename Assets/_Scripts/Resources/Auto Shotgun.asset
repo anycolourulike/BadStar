@@ -28,15 +28,15 @@ MonoBehaviour:
   reloadClip: {fileID: 6017434183829373144, guid: 3e455707ac03b994d99e3c81b4dedd24, type: 3}
   reloadSpeed: 1
   meleeSwing: {fileID: 0}
-  fireInterval: 0.22
-  magazineSize: 12
-  maxReserve: 96
+  fireInterval: 0.45
+  magazineSize: 5
+  maxReserve: 40
   damage: 28
   range: 14
   pellets: 6
   pelletSpread: 7
   stunSeconds: 0
-  burstShots: {x: 3, y: 5}
+  burstShots: {x: 2, y: 3}
   burstPause: {x: 0, y: 0}
   baseSpread: 2.5
   kickPerShot: 3

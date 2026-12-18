@@ -23,9 +23,23 @@ MonoBehaviour:
   isRifle: 1
   isMelee: 0
   isEMP: 0
+  isGrenade: 0
+  shoulderFire: 0
+  reloadClip: {fileID: -6888232610162216407, guid: aced0bafaf89f0f4daa8df107ec75aae, type: 3}
+  reloadSpeed: 1
+  meleeSwing: {fileID: 0}
   fireInterval: 0.2
   magazineSize: 0
   maxReserve: 0
+  damage: 0
+  range: 0
+  pellets: 0
+  pelletSpread: 0
+  stunSeconds: 0
+  burstShots: {x: 0, y: 0}
+  burstPause: {x: 0, y: 0}
+  baseSpread: 0
+  kickPerShot: 0
   itemID: 5546b155-5ff6-480d-94ae-7571be5882c2
   displayName: Rifle
   description: 

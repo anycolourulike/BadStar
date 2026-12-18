@@ -58,6 +58,22 @@ namespace Rambler.Combat
         [Tooltip("Degrees the hand (and the gun in it) tips forward, muzzle down from pointing up.")]
         [SerializeField] float carryPitch = 55f;
 
+        [Header("SMG carry (walking or standing, not firing)")]
+        [Tooltip("Carry SMGs (set 2) at low ready while not firing: the pack clips hold them up across the face on some builds (Hayes, Pervis).")]
+        [SerializeField] bool lowerSmgCarry = true;
+        [Tooltip("How far (m) below the upper chest the right hand carries the gun...")]
+        [SerializeField] float smgCarryDrop = 0.3f;
+        [Tooltip("...how far in front of it (m)...")]
+        [SerializeField] float smgCarryForward = 0.12f;
+        [Tooltip("...and how far to the right (m).")]
+        [SerializeField] float smgCarrySide = 0.16f;
+        [Tooltip("Degrees the barrel points below level, forward.")]
+        [SerializeField] float smgCarryPitch = 30f;
+        [Tooltip("SMG carry and hip fire: the right hand reaches at most this share of the arm's length from the shoulder, so the elbow stays bent (1 = may straighten).")]
+        [Range(0.5f, 1f)] [SerializeField] float smgArmReach = 0.8f;
+        [Tooltip("How the right elbow bends in the SMG carry and hip fire. Arm: the relaxed bend, down and back (the clip's elbow winged out on Hayes).")]
+        [SerializeField] IKSolverLimb.BendModifier smgElbowBend = IKSolverLimb.BendModifier.Arm;
+
         [Header("SMG hip fire (firing, not walking)")]
         [Tooltip("Fire SMGs (set 2) held low, hip to chest height, instead of at the shoulder as the pack clips hold them.")]
         [SerializeField] bool smgHipFire = true;
@@ -109,7 +125,7 @@ namespace Rambler.Combat
         readonly IKSolverAim aim = new IKSolverAim();
         readonly IKSolverLimb leftArm = new IKSolverLimb();
         readonly IKSolverLimb rightArm = new IKSolverLimb();
-        float carryWeight, hipWeight, rifleWeight;
+        float carryWeight, hipWeight, rifleWeight, smgCarryWeight;
         Vector3 headFwdLocal = Vector3.forward, headUpLocal = Vector3.up; //The head's look and up, in its own bone frame
         Transform rightShoulder, upperChest;
         //The gun's butt (rear end on the bore line) and sight (top of the gun above the grip), in gun-root space
@@ -356,6 +372,8 @@ namespace Rambler.Combat
             handWeight = Mathf.MoveTowards(handWeight, packClip && !Busy ? 1f : 0f, Busy ? busyStep : step);
             bool carry = lowerPistolCarry && packClip && fighter.PackAnimSet == 1 && !firing && !Busy && anims.InState(carryStates);
             carryWeight = Mathf.MoveTowards(carryWeight, carry ? 1f : 0f, step * 0.7f);
+            bool smgCarry = lowerSmgCarry && packClip && fighter.PackAnimSet == 2 && !firing && !Busy && !Reloading && anims.InState(carryStates);
+            smgCarryWeight = Mathf.MoveTowards(smgCarryWeight, smgCarry ? 1f : 0f, step * 0.7f);
             bool hip = smgHipFire && fighter.PackAnimSet == 2 && aimWeight > 0.001f && firing && !Busy && !Reloading;
             hipWeight = Mathf.MoveTowards(hipWeight, hip ? 1f : 0f, Busy ? busyStep : step);
             bool shoulder = rifleShoulder && (fighter.PackAnimSet == 4 || (fighter.weaponConfig != null && fighter.weaponConfig.shoulderFire)) && aimWeight > 0.001f && firing && !Busy && !Reloading;
@@ -447,25 +465,35 @@ namespace Rambler.Combat
                 rightArm.Update();
             }
 
+            //SMG carry: the right hand (and the gun) at low ready in front of the chest, the barrel forward and down
+            if (smgCarryWeight > 0.001f && rightArm.initiated && upperChest != null)
+            {
+                Vector3 want = Quaternion.AngleAxis(smgCarryPitch, transform.right) * transform.forward;
+                rightArm.IKPosition = BentReach(upperChest.position - transform.up * smgCarryDrop + transform.forward * smgCarryForward + transform.right * smgCarrySide);
+                rightArm.IKRotation = HandHolding(g, want);
+                rightArm.IKPositionWeight = smgCarryWeight;
+                rightArm.IKRotationWeight = smgCarryWeight;
+                RightArmUpdate(smgElbowBend);
+            }
+
             //SMG hip fire: the right hand (and the gun) come down from the shoulder, and turn so the barrel is back on the
             //target from the lower spot; the left hand follows the gun below
             if (hipWeight > 0.001f && rightArm.initiated)
             {
                 Transform hand = rightArm.bone3.transform;
                 Vector3 offset = -transform.up * hipDrop + transform.forward * hipForward;
-                Quaternion turn = Quaternion.identity;
+                Vector3 want = g.TransformDirection(barrelLocal);
                 if (target != null)
                 {
                     Transform muz = gun.MuzPos();
                     Vector3 from = (muz != null ? muz.position : g.position) + offset;
-                    Vector3 want = target.position + Vector3.up * targetHeight - from;
-                    turn = Quaternion.FromToRotation(g.TransformDirection(barrelLocal), want);
+                    want = target.position + Vector3.up * targetHeight - from;
                 }
-                rightArm.IKPosition = hand.position + offset;
-                rightArm.IKRotation = turn * hand.rotation;
+                rightArm.IKPosition = BentReach(hand.position + offset);
+                rightArm.IKRotation = HandHolding(g, want);
                 rightArm.IKPositionWeight = hipWeight;
                 rightArm.IKRotationWeight = hipWeight;
-                rightArm.Update();
+                RightArmUpdate(smgElbowBend);
             }
 
             //Rifle shouldered: the head looks along the line to the target, tipped onto the stock; the gun lies on that line
@@ -524,6 +552,36 @@ namespace Rambler.Combat
             if (!rightArm.initiated && rightArm.bone1.transform != null) rightArm.Initiate(transform);
             if (GunAxes(gun, gun.transform, out Vector3 b, out Vector3 u, out Vector3 grip)) { barrelLocal = b; upLocal = u; }
             gunShape = MeasureShape(gun.transform, grip);
+        }
+
+        //The right hand's rotation that holds the gun (as it is held now) with its barrel along want and its top up,
+        //magazine down: built from the gun's own axes, so the wrist is never rolled over the way turning the clip's pose can
+        Quaternion HandHolding(Transform g, Vector3 want)
+        {
+            Vector3 up = Vector3.ProjectOnPlane(Vector3.up, want);
+            if (up.sqrMagnitude < 1e-4f) up = transform.forward;
+            Quaternion gunRot = Quaternion.LookRotation(want, up) * Quaternion.Inverse(Quaternion.LookRotation(barrelLocal, upLocal));
+            Transform hand = rightArm.bone3.transform;
+            return gunRot * (Quaternion.Inverse(g.rotation) * hand.rotation);
+        }
+
+        //The right arm IK with this elbow bend just for now (the carries and the pistol use their own)
+        void RightArmUpdate(IKSolverLimb.BendModifier bend)
+        {
+            var was = rightArm.bendModifier;
+            rightArm.bendModifier = bend;
+            rightArm.Update();
+            rightArm.bendModifier = was;
+        }
+
+        //A right-hand target pulled in towards the shoulder until it is within smgArmReach of the arm's length (a bent elbow)
+        Vector3 BentReach(Vector3 target)
+        {
+            Transform sh = rightArm.bone1.transform, el = rightArm.bone2.transform, wr = rightArm.bone3.transform;
+            float arm = Vector3.Distance(sh.position, el.position) + Vector3.Distance(el.position, wr.position);
+            Vector3 d = target - sh.position;
+            float max = arm * smgArmReach;
+            return d.magnitude > max ? sh.position + d.normalized * max : target;
         }
 
         //The gun's butt (its rearmost point, at the bore's height and middle) and sight (its top, above the grip), in
