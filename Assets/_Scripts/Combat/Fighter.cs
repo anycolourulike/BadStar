@@ -429,6 +429,7 @@ namespace Rambler.Combat
                             if (BetweenBursts) return; //Bringing the muzzle back on target
                             Vector3 targetVector = GetEnemyLocation() + Vector3.up / 1.1f;
                             if (!ClearShot(activeWeapon.MuzPos().position, targetVector)) return; //A wall or cover in the way: hold fire
+                            if (kneelAim != null && !kneelAim.ReadyToFire(targetVector)) return; //Gun not up and on target yet (after a reload, crouch, corner)
                             targetVector = KickedAim(activeWeapon.MuzPos().position, targetVector);
                             activeWeapon.LaunchProjectile(activeWeapon.MuzPos(), targetVector);
                             AfterShot();

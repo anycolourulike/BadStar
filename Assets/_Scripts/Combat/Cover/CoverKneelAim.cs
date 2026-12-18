@@ -181,6 +181,51 @@ namespace Rambler.Combat
         /// <summary>A reload, a draw or an upper-body throw is playing: no shots until it ends.</summary>
         public bool IsBusy => enabled && Busy;
 
+        //---- No shot before the gun is up: out of a reload, out of a crouch, round a corner, on a fresh target ----
+        [Header("Fire only once aimed")]
+        [Tooltip("Hold every shot until the fire pose has played this long and the aim IK is fully in (seconds).")]
+        [SerializeField] float aimSettleTime = 0.15f;
+        [Tooltip("Hold the shot while the barrel points further than this off the target (degrees).")]
+        [SerializeField] float fireWithinBarrel = 12f;
+        [Tooltip("Backstop: after holding this long the shot goes anyway (a pose that never lines up must not jam the gun).")]
+        [SerializeField] float maxAimHold = 1.5f;
+        float firingFor, holdingSince = -1f, lastAsk = -10f;
+        bool warnedBackstop;
+
+        /// <summary>Fighter asks before each shot: true once the gun is held up in the fire pose and pointing at "at".
+        /// Guns this component does not hold (no pack set, other rigs) are always ready.</summary>
+        public bool ReadyToFire(Vector3 at)
+        {
+            if (!enabled || !ready || !hasOverlay || !PackGun || !packClip) return true;
+            var gun = fighter.activeWeapon;
+            if (gun == null) return true;
+            //A fresh request (not asked last frame): the hold starts now
+            if (Time.time - lastAsk > 0.25f) holdingSince = Time.time;
+            lastAsk = Time.time;
+            bool settled = !Busy && firing && firingFor >= aimSettleTime && aimWeight >= 0.95f;
+            if (settled && fireWithinBarrel > 0f)
+            {
+                if (gun != gunFor) MeasureGun(gun);
+                var muzzle = gun.MuzPos();
+                Vector3 from = muzzle != null ? muzzle.position : gun.transform.position;
+                Vector3 barrel = gun.transform.TransformDirection(barrelLocal);
+                settled = Vector3.Angle(barrel, at - from) <= fireWithinBarrel;
+            }
+            if (settled) { holdingSince = Time.time; return true; }
+            if (Busy) { holdingSince = Time.time; return false; } //Reloads and draws hold fire on their own; not a jam
+            if (maxAimHold > 0f && Time.time - holdingSince > maxAimHold)
+            {
+                if (!warnedBackstop)
+                {
+                    warnedBackstop = true;
+                    Debug.LogWarning($"{name}: fired without the aim settling after {maxAimHold}s (firePose={firing}, aim={aimWeight:F2}). Check its fire states.", this);
+                }
+                holdingSince = Time.time;
+                return true;
+            }
+            return false;
+        }
+
         /// <summary>Plays the draw for a pack set (Fighter calls this on a weapon change). Returns false if there is none;
         /// otherwise the real seconds until the hand is at the holster (swap the gun then) and until it is up and ready.</summary>
         public bool Draw(int packSet, out float grabDelay, out float readyDelay)
@@ -359,6 +404,7 @@ namespace Rambler.Combat
             bool holding = PackGun && gun != null && gun.gameObject.activeInHierarchy;
             packClip = holding && anims.PlayingPackClip();
             firing = packClip && anims.InState(fireHashes);
+            firingFor = firing && !Busy ? firingFor + Time.deltaTime : 0f;
 
             //NPCs wait out an empty magazine before refilling: show the reload while they wait
             if (hooked != null && hooked.CurClip <= 0 && !Busy && holding && packClip) OnReloading();
